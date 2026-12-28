@@ -1,89 +1,126 @@
+<div align="center">
+
+<img src="assets/icon.svg" width="88" alt="">
+
 # btop-gui
 
-> A **cross-platform GUI system monitor** inspired by [btop](https://github.com/aristocratos/btop).
-> Desktop app for macOS · Windows · Linux.
+**A control room for your computer.**<br>
+Cross-platform GUI system monitor inspired by [btop](https://github.com/aristocratos/btop), for macOS, Windows and Linux.
 
-Apache-2.0 · Maintained by MintSoft · An independent project, not affiliated with btop.
+[![CI](https://github.com/mintsoft-opensource/btop-gui/actions/workflows/ci.yml/badge.svg)](https://github.com/mintsoft-opensource/btop-gui/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/mintsoft-opensource/btop-gui)](https://github.com/mintsoft-opensource/btop-gui/releases/latest)
+[![License](https://img.shields.io/github/license/mintsoft-opensource/btop-gui)](LICENSE)
 
-## What it shows
-One control-room screen built for keeping an eye on a machine:
+[**Download**](https://github.com/mintsoft-opensource/btop-gui/releases/latest) · [Features](#features) · [Layouts](#layouts) · [Shortcuts](#keyboard-shortcuts) · [Development](#development)
 
-- **Status bar**: overall health (all normal / warnings / critical), uptime, load, process count, CPU temperature, battery
-- **Metric tiles** for CPU, memory, GPU, disk, network and battery, each with a large value, a NORMAL / WARNING / CRITICAL badge, the reason for any alert and a live chart. Click a tile (or press `1`–`6`) for its detail panel.
-- **Event log** of threshold crossings (sustained CPU load, memory, swap, CPU temperature, full volumes, low battery), logging escalations and recoveries without flapping
-- **Process list** beside the tiles
+<a href="assets/demo.mp4"><img src="assets/demo.gif" width="100%" alt="Demo: editing the layout, applying a preset, browsing and ending processes, switching themes"></a>
 
-Detail panels:
+<sub>Recorded from the real UI with sample data. Click for the full-quality video.</sub>
 
-- **CPU**: usage history, per-core bars, load, clock, temperature, uptime
-- **Memory**: usage history, used/available/cache, swap, top apps by memory
-- **GPU**: utilization and memory (Apple Silicon via IOKit, AMD via sysfs, NVIDIA via `nvidia-smi`)
-- **Disk**: read/write history, usage per volume
-- **Network**: in/out history, per-interface rates and totals
-- **Battery**: charge history, power source, time remaining (macOS, Linux)
+</div>
 
-Also:
+## Features
 
-- **Processes**
-  - **Apps** view groups helper processes under their app (e.g. 60+ `Google Chrome Helper` → one `Google Chrome` row with totals), expandable
-  - **List** and **Tree** views (tree branches rank by their subtree totals), sortable by CPU · memory · PID · name · user · I/O (click again to reverse), search
-  - CPU trend sparkline on every row; detail view with CPU/memory history, parent, children, start time, full command
-  - End processes (SIGTERM / SIGKILL)
-- **Settings**: light / dark mode (or follow the system), themes (Phosphor / Amber / Matrix), scanlines, °C / °F, graph length, refresh rate
+- **Everything on one screen**: CPU, memory, GPU, disk, network and battery, each with a live chart and a NORMAL / WARNING / CRITICAL badge that says why. Click a tile for details.
+- **Your layout**: drag panels to move them, resize them from the corner, and add or remove any of 15 panels.
+- **Processes that make sense**: helper processes are grouped under their app, so 60 `Google Chrome Helper` rows become one. Flat list and tree views, search, sorting and a CPU trend on every row.
+- **Safe process control**: terminate or force kill. If the process has already exited and its PID now belongs to another one, the signal is refused.
+- **Event log**: records when CPU load, temperature, memory, swap, disk space or battery crosses a threshold and when it recovers, without flapping.
+- **Looks**: light and dark mode, three themes (Phosphor, Amber, Matrix), optional scanlines, °C / °F, adjustable refresh rate and graph length.
+- **Local only**: metrics are read on your machine and stay there.
 
-## Layout
-```
-crates/core    # Rust collector (sysinfo, IOKit/sysfs for GPU and battery)
-src-tauri      # Tauri 2 desktop shell: local metrics are delivered via Tauri events
-ui             # Next.js (static export) + Tailwind CSS v4 frontend
-```
+<table>
+  <tr>
+    <td width="50%"><img src="assets/screenshot-hardware.png" alt="Hardware preset in dark mode"></td>
+    <td width="50%"><img src="assets/screenshot-light.png" alt="Default layout in light mode"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Hardware preset</sub></td>
+    <td align="center"><sub>Light mode</sub></td>
+  </tr>
+</table>
 
 ## Install
-Download from [Releases](https://github.com/mintsoft-opensource/btop-gui/releases).
 
-| OS | Installer |
+Download the installer for your system from [Releases](https://github.com/mintsoft-opensource/btop-gui/releases/latest).
+
+| OS | File |
 |---|---|
-| macOS (Apple Silicon / Intel) | `.dmg` |
-| Windows | `.msi` / `-setup.exe` |
-| Linux | `.deb` / `.rpm` / `.AppImage` |
+| macOS (Apple Silicon) | `_aarch64.dmg` |
+| macOS (Intel) | `_x64.dmg` |
+| Windows | `_x64-setup.exe` or `.msi` |
+| Linux | `.deb`, `.rpm` or `.AppImage` |
 
-Builds are unsigned, so you will see a warning on first launch.
-- macOS: run `xattr -cr /Applications/btop-gui.app`, then launch
-- Windows: in SmartScreen, click **More info → Run anyway**
+The builds are not code-signed, so the system warns you on first launch:
 
-## Security
-- Killing processes only works for processes your user may signal. PID 0, PID 1 and the app itself are never signaled.
+- **macOS**: run `xattr -cr /Applications/btop-gui.app`, then open the app
+- **Windows**: in SmartScreen, choose **More info → Run anyway**
 
-## Development
-Requires: Rust stable (1.90+), Node.js 22, [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
+## Layouts
 
-```bash
-npm ci && npm --prefix ui ci
-npm run dev                        # Desktop app (Next dev server + Tauri)
-cargo test --workspace && npm --prefix ui test
-npm run build                      # Installer for the current OS
-```
+Press `e` or the ▦ button to edit the layout. Changes are saved automatically.
+
+| To | Do this |
+|---|---|
+| Move a panel | Drag it. Dropping it on a panel of the same size swaps the two |
+| Resize a panel | Drag its bottom-right corner |
+| Add or remove | **+** buttons in the toolbar, **✕** on the panel |
+| Use the keyboard | `Tab` to a panel, arrows to move, `Shift` + arrows to resize, `Delete` to remove |
+| Start over | **RESET** in the toolbar, or **RESET TO DEFAULT** in settings |
+
+**Panels**: CPU, Memory, GPU, Disk, Network, Battery, Events, Processes, CPU cores, Volumes, Interfaces, Sensors, Top CPU, Top memory, System
+
+**Presets**: Control room (default), Processes, Hardware, Disk + network
+
+Layout editing needs a window at least 900 px wide; narrower windows stack the panels in one column.
 
 ## Keyboard shortcuts
+
 | Key | Action |
 |---|---|
 | `1`–`6` | Open metric details |
+| `e` | Edit layout |
 | `a` `l` `t` | Apps / list / tree view |
 | `/` | Search processes |
-| `↑` `↓` `PgUp` `PgDn` | Select row |
-| `→` `←` `Enter` | Expand / collapse app group |
-| `c` `m` `p` | Sort by CPU / memory / PID (press again to reverse) |
-| `k` | End selected process |
+| `↑` `↓` `PgUp` `PgDn` | Select a process |
+| `→` `←` `Enter` | Expand / collapse an app group |
+| `c` `m` `p` | Sort by CPU / memory / PID (again to reverse) |
+| `k` | End the selected process |
 | `,` | Settings |
-| `Esc` | Clear selection |
+| `Esc` | Close / clear selection |
 
-Shortcuts use physical key positions, so they work with any input source (e.g. Korean).
+Shortcuts follow physical key positions, so they work with any input source, such as Korean.
 
-## Releases
-Pushing a `v*` tag triggers GitHub Actions to build the macOS (arm64, x64), Windows, and Linux apps and attach them to the release.
+## Platform support
+
+| | macOS | Windows | Linux |
+|---|:---:|:---:|:---:|
+| CPU, memory, disk, network, processes | ✓ | ✓ | ✓ |
+| GPU | ✓ (IOKit) | NVIDIA | AMD (sysfs), NVIDIA |
+| Battery | ✓ | – | ✓ |
+
+NVIDIA metrics need `nvidia-smi`. Temperature sensors depend on what the hardware and OS expose. You can only end processes your user is allowed to signal; PID 0, PID 1 and the app itself are always refused.
+
+## Development
+
+Requires Rust stable (1.90+), Node.js 22 and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
+
 ```bash
-git tag v0.1.0 && git push origin v0.1.0
+npm ci && npm --prefix ui ci
+npm run dev                                       # desktop app with hot reload
+npm run build                                     # installer for the current OS
+npm --prefix ui run build                         # needed once before the Rust checks
+cargo test --workspace && npm --prefix ui test
 ```
 
+```
+crates/core    Rust collector (sysinfo, plus GPU and battery readers)
+src-tauri      Tauri 2 desktop shell, sends snapshots to the UI as events
+ui             Next.js static export with Tailwind CSS v4
+```
+
+Bug reports and pull requests are welcome in [Issues](https://github.com/mintsoft-opensource/btop-gui/issues).
+
 ## License
-[Apache-2.0](LICENSE)
+
+[Apache-2.0](LICENSE) · Maintained by MintSoft · Independent project, not affiliated with btop.
