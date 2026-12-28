@@ -59,6 +59,8 @@ export function hostLabel(name: string): string {
 export function clockTime(unixSeconds: number): string {
   if (!unixSeconds) return '—';
   const date = new Date(unixSeconds * 1000);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
   const sameDay = date.toDateString() === new Date().toDateString();
-  return sameDay ? date.toTimeString().slice(0, 8) : `${date.toISOString().slice(0, 10)} ${date.toTimeString().slice(0, 5)}`;
+  return sameDay ? date.toTimeString().slice(0, 8) : `${day} ${date.toTimeString().slice(0, 5)}`;
 }

@@ -25,8 +25,9 @@ function token(element: Element, name: string, fallback: string): string {
   return getComputedStyle(element).getPropertyValue(name).trim() || fallback;
 }
 
-export function Graph({ series, max, capacity, height, mirrored = false, spanSeconds, className = '' }: Props) {
+export function Graph({ series, max, capacity, height, mirrored = false, spanSeconds, className = 'min-h-[60px] max-[900px]:min-h-[140px]' }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const redraw = useRef(() => {});
 
   useEffect(() => {
     const element = canvas.current;
@@ -118,16 +119,21 @@ export function Graph({ series, max, capacity, height, mirrored = false, spanSec
       }
     };
 
+    redraw.current = draw;
     draw();
-    const observer = new ResizeObserver(draw);
-    observer.observe(element);
-    return () => observer.disconnect();
   }, [series, max, capacity, height, mirrored, spanSeconds]);
+
+  useEffect(() => {
+    if (!canvas.current) return;
+    const observer = new ResizeObserver(() => redraw.current());
+    observer.observe(canvas.current);
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <canvas
       ref={canvas}
-      className={`block w-full ${height ? '' : 'h-0 min-h-[60px] flex-1 max-[900px]:min-h-[140px]'} ${className}`}
+      className={`block w-full ${height ? '' : 'h-0 flex-1'} ${className}`}
       style={height ? { height } : undefined}
     />
   );

@@ -8,7 +8,7 @@ import type { ProcessInfo, Snapshot } from '@/lib/types';
 import { GroupDetail } from './GroupDetail';
 import { ProcessDetail } from './ProcessDetail';
 import { Sparkline } from './Sparkline';
-import { Bar, TONE_TEXT, cx, fieldInput } from './ui';
+import { Bar, TONE_TEXT, cx, fieldInput, linkButton } from './ui';
 
 const ROW_HEIGHT = 22;
 const OVERSCAN = 12;
@@ -43,11 +43,12 @@ interface Props {
   onFilter: (value: string) => void;
   onSelect: (key: string | null) => void;
   onToggle: (key: string) => void;
+  onReveal: (process: ProcessInfo) => void;
   onKill: (process: ProcessInfo) => void;
 }
 
 export const ProcessPanel = forwardRef<HTMLInputElement, Props>(function ProcessPanel(
-  { snapshot, rows, trends, sort, reverse, mode, filter, selected, onSort, onMode, onFilter, onSelect, onToggle, onKill },
+  { snapshot, rows, trends, sort, reverse, mode, filter, selected, onSort, onMode, onFilter, onSelect, onToggle, onReveal, onKill },
   filterRef,
 ) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -102,6 +103,7 @@ export const ProcessPanel = forwardRef<HTMLInputElement, Props>(function Process
         <input
           ref={filterRef}
           className={cx(fieldInput, 'min-w-0 flex-1')}
+          aria-label="Filter processes"
           placeholder="Filter by name, user or PID   ( / )"
           value={filter}
           onChange={(event) => onFilter(event.target.value)}
@@ -147,7 +149,7 @@ export const ProcessPanel = forwardRef<HTMLInputElement, Props>(function Process
                     isGroup && 'font-medium',
                   )}
                   onClick={() => onSelect(row.key === selected ? null : row.key)}
-                  onDoubleClick={() => (isGroup ? onToggle(row.key) : onKill(process))}
+                  onDoubleClick={() => isGroup && onToggle(row.key)}
                 >
                   <td className={cx(NAME, 'text-fg')} style={{ paddingLeft: 8 + depth * 14 + (mode === 'apps' && !isGroup ? 16 : 0) }}>
                     {isGroup ? (
@@ -174,9 +176,14 @@ export const ProcessPanel = forwardRef<HTMLInputElement, Props>(function Process
             {end < rows.length && <tr style={{ height: (rows.length - end) * ROW_HEIGHT }} />}
           </tbody>
         </table>
+        {rows.length === 0 && (
+          <p className="py-6 text-center text-muted">
+            No processes match “{filter}”. <button className={linkButton} onClick={() => onFilter('')}>Clear filter</button>
+          </p>
+        )}
       </div>
       {current?.kind === 'process' && (
-        <ProcessDetail process={current.process} trend={trends.get(current.process.pid)} snapshot={snapshot} onSelect={onSelect} onKill={onKill} />
+        <ProcessDetail process={current.process} trend={trends.get(current.process.pid)} snapshot={snapshot} onSelect={onSelect} onReveal={onReveal} onKill={onKill} />
       )}
       {current?.kind === 'group' && (
         <GroupDetail group={current.group} expanded={current.expanded} trends={trends} snapshot={snapshot} onToggle={() => onToggle(current.key)} onSelect={onSelect} />

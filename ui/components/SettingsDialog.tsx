@@ -14,7 +14,7 @@ function Choice<T extends string | number | boolean>({ value, options, label, on
   return (
     <div className="flex flex-wrap gap-1.5">
       {options.map((option) => (
-        <button key={String(option)} type="button" className={button(option === value ? 'on' : 'plain')} onClick={() => onPick(option)}>
+        <button key={String(option)} type="button" aria-pressed={option === value} className={button(option === value ? 'on' : 'plain')} onClick={() => onPick(option)}>
           {label(option)}
         </button>
       ))}

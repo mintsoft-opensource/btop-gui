@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { bits, bytes, duration, hostLabel, ratio, span, temperature } from './format';
-import { isPhysicalInterface, pushSample, sampleSpanSeconds, sumTrends, trackProcesses, type Sample } from './history';
+import { bits, bytes, clockTime, duration, hostLabel, ratio, span, temperature } from './format';
+import { isPhysicalInterface, isStalled, pushSample, sampleSpanSeconds, sumTrends, trackProcesses, type Sample } from './history';
 import { shortcutKey } from './keys';
 import { COLUMNS, PRESETS, WIDGET_IDS, addWidget, compact, defaultLayout, moveItem, nudge, resizeItem, sanitizeLayout, type LayoutItem, type WidgetId } from './layout';
 import { appName, arrange } from './processes';
@@ -26,6 +26,11 @@ describe('format', () => {
     expect(ratio(150, 100)).toBe(100);
     expect(duration(90061)).toBe('1d 1h');
     expect(duration(3725)).toBe('1h 2m');
+  });
+
+  it('dates past start times in local time', () => {
+    expect(clockTime(new Date(2020, 0, 5, 1, 30).getTime() / 1000)).toBe('2020-01-05 01:30');
+    expect(clockTime(new Date(2020, 0, 5, 23, 30).getTime() / 1000)).toBe('2020-01-05 23:30');
   });
 
   it('converts temperatures, spans and host names', () => {
@@ -60,6 +65,14 @@ describe('history', () => {
     expect(isPhysicalInterface('lo0')).toBe(false);
     expect(isPhysicalInterface('veth12ab')).toBe(false);
     expect(isPhysicalInterface('utun3')).toBe(false);
+    for (const name of ['tun0', 'tap1', 'wg0', 'tailscale0', 'ztabc123', 'cni0', 'flannel.1', 'vmnet8', 'vboxnet0']) expect(isPhysicalInterface(name), name).toBe(false);
+  });
+
+  it('reports a stalled collector after several missed samples', () => {
+    expect(isStalled(0, 4_000, 1000)).toBe(false);
+    expect(isStalled(0, 6_000, 1000)).toBe(true);
+    expect(isStalled(0, 12_000, 5000)).toBe(false);
+    expect(isStalled(0, 16_000, 5000)).toBe(true);
   });
 });
 
@@ -156,6 +169,8 @@ describe('shortcutKey', () => {
     expect(shortcutKey({ key: '/', code: 'Slash' })).toBe('/');
     expect(shortcutKey({ key: '3', code: 'Digit3' })).toBe('3');
     expect(shortcutKey({ key: 'ArrowDown', code: 'ArrowDown' })).toBe('ArrowDown');
+    expect(shortcutKey({ key: '2', code: 'Numpad2' })).toBe('2');
+    expect(shortcutKey({ key: 'ArrowDown', code: 'Numpad2' })).toBe('ArrowDown');
   });
 });
 
@@ -197,6 +212,27 @@ describe('alerts', () => {
     const alerts = detectAlerts(snapshot({ battery: { percent: 5, charging: true, plugged: true, remainingSecs: null } }), busy(99, 3));
     expect(alerts).toEqual([]);
     expect(overall(alerts)).toBe('ok');
+  });
+
+  it('warns about sustained GPU load', () => {
+    const loaded = Array.from({ length: 5 }, (_, at) => ({ ...sample(at), gpu: 97 }));
+    const alerts = detectAlerts(snapshot(), loaded);
+    expect(alerts.map((a) => `${a.id}:${a.level}`)).toEqual(['gpu:warn']);
+    expect(alerts.map(metricOf)).toEqual(['gpu']);
+    expect(detectAlerts(snapshot(), loaded.slice(0, 3))).toEqual([]);
+  });
+
+  it('writes temperatures in the chosen unit', () => {
+    const hot = snapshot({ cpu: { ...snapshot().cpu, temperature: 95 } });
+    expect(detectAlerts(hot, []).map((a) => a.message)).toEqual(['CPU temperature 95°C']);
+    expect(detectAlerts(hot, [], { tempUnit: 'F' }).map((a) => a.message)).toEqual(['CPU temperature 203°F']);
+  });
+
+  it('holds an active alert until the value is clearly below the threshold', () => {
+    const at = (temperature: number) => snapshot({ cpu: { ...snapshot().cpu, temperature } });
+    expect(detectAlerts(at(79), [])).toEqual([]);
+    expect(detectAlerts(at(79), [], { active: new Set(['temp']) }).map((a) => a.level)).toEqual(['warn']);
+    expect(detectAlerts(at(76), [], { active: new Set(['temp']) })).toEqual([]);
   });
 
   it('logs new, escalated and resolved alerts', () => {

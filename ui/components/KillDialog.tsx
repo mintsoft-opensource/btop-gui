@@ -23,7 +23,7 @@ export function KillDialog({ process, host, onSignal, onCancel }: Props) {
 
   return (
     <Dialog title="END PROCESS" onClose={onCancel}>
-      <p>
+      <p className="break-all">
         <b>{process.name}</b> (PID {process.pid}) on <b>{host}</b>
       </p>
       <p className="text-muted">{process.user || 'unknown user'} · {bytes(process.memory)} · {process.cpu.toFixed(1)}% CPU</p>

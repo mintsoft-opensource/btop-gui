@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react';
+'use client';
+
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 export type Tone = 'ok' | 'warn' | 'crit';
 
@@ -52,7 +54,7 @@ export function Panel({ title, meta, className, children }: { title?: ReactNode;
       {title && (
         <h2 className="mb-2.5 flex items-baseline justify-between gap-3 font-display text-[11px] font-semibold tracking-[0.3em] text-muted">
           {title}
-          {meta && <em className="truncate font-mono text-[10px] not-italic tracking-[0.06em] text-phosphor-dim">{meta}</em>}
+          {meta && <em className="truncate font-mono text-[10px] not-italic tracking-[0.06em] text-muted">{meta}</em>}
         </h2>
       )}
       {children}
@@ -88,12 +90,28 @@ export function Stats({ items, column = false }: { items: [string, ReactNode, st
   );
 }
 
+export function useModalFocus<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [opener] = useState(() => (typeof document === 'undefined' ? null : document.activeElement));
+  useEffect(() => {
+    if (!ref.current?.contains(document.activeElement)) ref.current?.focus();
+    return () => {
+      if (opener instanceof HTMLElement && opener !== document.body) opener.focus();
+    };
+  }, [opener]);
+  return ref;
+}
+
 export function Dialog({ title, wide = false, onClose, children }: { title: string; wide?: boolean; onClose: () => void; children: ReactNode }) {
+  const focus = useModalFocus<HTMLDivElement>();
   return (
     <div className="fixed inset-0 z-60 grid place-items-center bg-black/55 p-4 backdrop-blur-[2px]" onClick={onClose}>
       <div
-        className={cx('grid w-full gap-2.5 rounded-[10px] border border-line-strong bg-surface px-5 py-[18px] shadow-2xl shadow-phosphor/10', wide ? 'max-w-[560px]' : 'max-w-[440px]')}
+        className={cx('grid w-full grid-cols-[minmax(0,1fr)] gap-2.5 outline-none rounded-[10px] border border-line-strong bg-surface px-5 py-[18px] shadow-2xl shadow-phosphor/10', wide ? 'max-w-[560px]' : 'max-w-[440px]')}
+        ref={focus}
+        tabIndex={-1}
         role="dialog"
+        aria-label={title}
         aria-modal="true"
         onClick={(event) => event.stopPropagation()}
       >

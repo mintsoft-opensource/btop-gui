@@ -1,6 +1,5 @@
 import { bytes, clockTime, duration, percent, rate, ratio } from '@/lib/format';
 import type { ProcessTrend } from '@/lib/history';
-import { processKey } from '@/lib/processes';
 import type { ProcessInfo, Snapshot } from '@/lib/types';
 import { DETAIL_GRID, DetailFrame, Fact } from './DetailFrame';
 import { Sparkline } from './Sparkline';
@@ -11,10 +10,11 @@ interface Props {
   trend: ProcessTrend | undefined;
   snapshot: Snapshot;
   onSelect: (key: string | null) => void;
+  onReveal: (process: ProcessInfo) => void;
   onKill: (process: ProcessInfo) => void;
 }
 
-export function ProcessDetail({ process, trend, snapshot, onSelect, onKill }: Props) {
+export function ProcessDetail({ process, trend, snapshot, onSelect, onReveal, onKill }: Props) {
   const parent = process.parent !== null ? snapshot.processes.find((p) => p.pid === process.parent) : undefined;
   const children = snapshot.processes.filter((p) => p.parent === process.pid).length;
   const running = process.startedAt ? snapshot.at / 1000 - process.startedAt : 0;
@@ -27,7 +27,7 @@ export function ProcessDetail({ process, trend, snapshot, onSelect, onKill }: Pr
       facts={
         <dl className={DETAIL_GRID}>
           <Fact label="PARENT">
-            {parent ? <button className={linkButton} onClick={() => onSelect(processKey(parent.pid))}>{parent.name} ({parent.pid})</button> : (process.parent ?? '—')}
+            {parent ? <button className={linkButton} onClick={() => onReveal(parent)}>{parent.name} ({parent.pid})</button> : (process.parent ?? '—')}
           </Fact>
           <Fact label="CHILDREN">{children}</Fact>
           <Fact label="USER">{process.user || '—'}</Fact>
