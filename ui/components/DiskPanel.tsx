@@ -27,9 +27,9 @@ export function DiskPanel({ snapshot, history, capacity, spanSeconds }: PanelPro
           key={disk.mount}
           label={disk.mount}
           value={ratio(disk.total - disk.available, disk.total)}
-          detail={`${bytes(disk.available)} free / ${bytes(disk.total)}`}
-          warn={85}
-          crit={95}
+          detail={disk.readOnly ? `read-only / ${bytes(disk.total)}` : `${bytes(disk.available)} free / ${bytes(disk.total)}`}
+          warn={disk.readOnly ? Infinity : 85}
+          crit={disk.readOnly ? Infinity : 95}
         />
       ))}
     </FocusPanel>

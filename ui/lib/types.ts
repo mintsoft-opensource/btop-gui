@@ -35,6 +35,7 @@ export interface DiskInfo {
   readRate: number;
   writeRate: number;
   removable: boolean;
+  readOnly: boolean;
 }
 
 export interface NetworkInfo {

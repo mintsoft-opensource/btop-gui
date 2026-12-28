@@ -51,6 +51,7 @@ export function detectAlerts(snapshot: Snapshot, history: Sample[]): Alert[] {
   }
 
   for (const disk of snapshot.disks) {
+    if (disk.readOnly) continue;
     const full = ratio(disk.total - disk.available, disk.total);
     push(`disk:${disk.mount}`, `Volume ${disk.mount}`, grade(full, 85, 95), `Volume ${disk.mount} ${full.toFixed(0)}% full`);
   }

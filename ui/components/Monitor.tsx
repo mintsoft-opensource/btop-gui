@@ -146,7 +146,7 @@ export function Monitor() {
     if (!killTarget || !link) return;
     const target = killTarget;
     setKillTarget(null);
-    const result = await link.kill(target.pid, force);
+    const result = await link.kill(target.pid, target.startedAt, force);
     setToast({ ok: result.ok, message: `${target.name} (${target.pid}): ${result.message}` });
   };
 
