@@ -24,8 +24,8 @@ Cross-platform GUI system monitor inspired by [btop](https://github.com/aristocr
 - **Everything on one screen**: CPU, memory, GPU, disk, network and battery, each with a live chart and a NORMAL / WARNING / CRITICAL badge that says why. Click a tile for details.
 - **Your layout**: drag panels to move them, resize them from the corner, and add or remove any of 15 panels.
 - **Processes that make sense**: helper processes are grouped under their app, so 60 `Google Chrome Helper` rows become one. Flat list and tree views, search, sorting and a CPU trend on every row.
-- **Safe process control**: terminate or force kill. If the process has already exited and its PID now belongs to another one, the signal is refused.
-- **Event log**: records when CPU load, temperature, memory, swap, disk space or battery crosses a threshold and when it recovers, without flapping.
+- **Safe process control**: terminate or force kill. If the process has already exited and its PID now belongs to another one, the request is refused.
+- **Event log**: records when CPU or GPU load, temperature, memory, swap, disk space or battery crosses a threshold and when it recovers, without flapping.
 - **Looks**: light and dark mode, three themes (Phosphor, Amber, Matrix), optional scanlines, °C / °F, adjustable refresh rate and graph length.
 - **Local only**: metrics are read on your machine and stay there.
 
@@ -66,6 +66,7 @@ Press `e` or the ▦ button to edit the layout. Changes are saved automatically.
 | Resize a panel | Drag its bottom-right corner |
 | Add or remove | **+** buttons in the toolbar, **✕** on the panel |
 | Use the keyboard | `Tab` to a panel, arrows to move, `Shift` + arrows to resize, `Delete` to remove |
+| Undo | **UNDO** in the toolbar, or `Ctrl`/`⌘` + `Z`, until you leave edit mode |
 | Start over | **RESET** in the toolbar, or **RESET TO DEFAULT** in settings |
 
 **Panels**: CPU, Memory, GPU, Disk, Network, Battery, Events, Processes, CPU cores, Volumes, Interfaces, Sensors, Top CPU, Top memory, System
@@ -85,9 +86,9 @@ Layout editing needs a window at least 900 px wide; narrower windows stack the p
 | `↑` `↓` `PgUp` `PgDn` | Select a process |
 | `→` `←` `Enter` | Expand / collapse an app group |
 | `c` `m` `p` | Sort by CPU / memory / PID (again to reverse) |
-| `k` | End the selected process |
+| `k` | End the selected process (on an app group: go to its busiest process) |
 | `,` | Settings |
-| `Esc` | Close / clear selection |
+| `Esc` | Close / clear selection, then clear the search |
 
 Shortcuts follow physical key positions, so they work with any input source, such as Korean.
 
@@ -99,7 +100,7 @@ Shortcuts follow physical key positions, so they work with any input source, suc
 | GPU | ✓ (IOKit) | NVIDIA | AMD (sysfs), NVIDIA |
 | Battery | ✓ | – | ✓ |
 
-NVIDIA metrics need `nvidia-smi`. Temperature sensors depend on what the hardware and OS expose. You can only end processes your user is allowed to signal; PID 0, PID 1 and the app itself are always refused.
+On Windows, **TERMINATE** asks the app to close its windows; programs without a window need **FORCE KILL**. NVIDIA metrics need `nvidia-smi`. Temperature sensors depend on what the hardware and OS expose. You can only end processes your user is allowed to signal; PID 0, PID 1 and the app itself are always refused.
 
 ## Development
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { COLUMNS, PRESETS, ROWS, WIDGETS, addWidget, moveItem, nudge, readingOrder, resizeItem, type LayoutItem, type WidgetId } from '@/lib/layout';
 import { button, caption, cx } from './ui';
 
@@ -29,7 +29,12 @@ export function LayoutGrid({ layout, editing, onChange, render }: GridProps) {
   const grid = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [draft, setDraft] = useState<LayoutItem[] | null>(null);
-  const shown = draft ?? layout;
+  useEffect(() => {
+    if (editing) return;
+    setDrag(null);
+    setDraft(null);
+  }, [editing]);
+  const shown = (editing && draft) || layout;
   const ordered = editing ? [...shown].sort((a, b) => a.id.localeCompare(b.id)) : readingOrder(shown);
 
   const begin = (event: PointerEvent<HTMLElement>, item: LayoutItem, kind: Drag['kind']) => {
@@ -61,7 +66,14 @@ export function LayoutGrid({ layout, editing, onChange, render }: GridProps) {
     if (event.target !== event.currentTarget) return;
     const arrow = ARROWS[event.key];
     if (arrow) onChange(event.shiftKey ? resizeItem(layout, item.id, item.w + arrow[0], item.h + arrow[1]) : nudge(layout, item.id, ...arrow));
-    else if (event.key === 'Delete' || event.key === 'Backspace') remove(item.id);
+    else if (event.key === 'Delete' || event.key === 'Backspace') {
+      const index = ordered.indexOf(item);
+      remove(item.id);
+      requestAnimationFrame(() => {
+        const rest = grid.current?.querySelectorAll<HTMLElement>('[role=group]');
+        rest?.[Math.min(index, rest.length - 1)]?.focus();
+      });
+    }
     else return;
     event.preventDefault();
   };
@@ -79,7 +91,7 @@ export function LayoutGrid({ layout, editing, onChange, render }: GridProps) {
             className="relative grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] [grid-area:var(--area)] max-[900px]:h-(--stack) max-[900px]:[grid-area:auto]"
             style={{ '--area': `${item.y + 1} / ${item.x + 1} / span ${item.h} / span ${item.w}`, '--stack': item.id === 'processes' ? '70vh' : `${Math.max(180, item.h * 50)}px` } as CSSProperties}
           >
-            {render(item.id)}
+            <div className="contents" inert={editing}>{render(item.id)}</div>
             {editing && (
               <div
                 role="group"
@@ -127,11 +139,12 @@ interface ToolbarProps {
   layout: LayoutItem[];
   available: readonly WidgetId[];
   customized: boolean;
+  onUndo: (() => void) | null;
   onChange: (layout: LayoutItem[] | null) => void;
   onDone: () => void;
 }
 
-export function LayoutToolbar({ layout, available, customized, onChange, onDone }: ToolbarProps) {
+export function LayoutToolbar({ layout, available, customized, onUndo, onChange, onDone }: ToolbarProps) {
   const missing = available.filter((id) => !layout.some((item) => item.id === id));
   const chip = 'px-2 py-[3px] text-[10px]';
   const add = (id: WidgetId) => {
@@ -148,6 +161,7 @@ export function LayoutToolbar({ layout, available, customized, onChange, onDone 
         {missing.length === 0 && <span className="text-[11px] text-muted">Every panel is on screen</span>}
       </div>
       <div className="row-span-2 flex gap-2">
+        <button className={button()} disabled={!onUndo} onClick={() => onUndo?.()} title="Undo the last change (Ctrl/⌘ Z)">UNDO</button>
         <button className={button('warn')} disabled={!customized} onClick={() => onChange(null)} title="Restore the default layout">RESET</button>
         <button className={button('on')} onClick={onDone}>DONE</button>
       </div>

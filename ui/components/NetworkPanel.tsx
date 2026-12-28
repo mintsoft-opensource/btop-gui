@@ -18,7 +18,7 @@ export function NetworkPanel({ snapshot, history, capacity, spanSeconds }: Panel
   const latest = history[history.length - 1];
   const meta = (
     <>
-      <span className="text-phosphor">▲ IN {bits(latest?.rx ?? 0)}</span> · <span className="text-pink">▼ OUT {bits(latest?.tx ?? 0)}</span>
+      <span className="text-phosphor">▼ IN {bits(latest?.rx ?? 0)}</span> · <span className="text-pink">▲ OUT {bits(latest?.tx ?? 0)}</span>
     </>
   );
   return (

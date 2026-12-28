@@ -22,7 +22,7 @@ export function DiskPanel({ snapshot, history, capacity, spanSeconds }: PanelPro
   return (
     <FocusPanel title="DISK I/O" meta={meta} chart={<Graph series={series} capacity={capacity} spanSeconds={spanSeconds} mirrored />}>
       <SideTitle>VOLUMES</SideTitle>
-      <VolumeMeters disks={snapshot.disks} />
+      <VolumeMeters disks={snapshot.disks} wide />
     </FocusPanel>
   );
 }

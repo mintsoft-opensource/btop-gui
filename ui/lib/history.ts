@@ -16,7 +16,7 @@ export interface Sample {
   write: number;
 }
 
-const EXCLUDED_INTERFACE = /^(lo\d*|utun\d*|awdl\d*|llw\d*|bridge\d*|gif\d*|stf\d*|anpi\d*|ap\d*|docker\d*|br-.*|veth.*|virbr\d*|vEthernet.*|Loopback.*)$/i;
+const EXCLUDED_INTERFACE = /^(lo\d*|utun\d*|awdl\d*|llw\d*|bridge\d*|gif\d*|stf\d*|anpi\d*|ap\d*|docker\d*|br-.*|veth.*|virbr\d*|vEthernet.*|vnet.*|tun\d*|tap\d*|wg\d*|tailscale\d*|zt.*|cni.*|flannel.*|cali.*|vmnet\d*|vboxnet\d*|Loopback.*)$/i;
 
 export function isPhysicalInterface(name: string): boolean {
   return !EXCLUDED_INTERFACE.test(name);
@@ -47,6 +47,13 @@ export function sampleSpanSeconds(history: Sample[], capacity: number): number |
   if (history.length < 2) return null;
   const step = (history[history.length - 1].at - history[0].at) / (history.length - 1);
   return step > 0 ? (step * (capacity - 1)) / 1000 : null;
+}
+
+const STALL_SAMPLES = 3;
+const STALL_MIN_MS = 5000;
+
+export function isStalled(at: number, now: number, intervalMs: number): boolean {
+  return now - at > Math.max(STALL_MIN_MS, intervalMs * STALL_SAMPLES);
 }
 
 export interface ProcessTrend {

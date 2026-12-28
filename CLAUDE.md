@@ -30,10 +30,10 @@ btop에서 영감을 받은 크로스플랫폼(macOS·Windows·Linux) GUI 시스
 ```bash
 export PATH="$HOME/.cargo/bin:$PATH"     # 필수: Homebrew rustc(1.89)는 Tauri(1.90+ 요구)를 못 빌드
 npm ci && npm --prefix ui ci
-cargo test --workspace                   # Rust 11개 (collector 8, hardware 3)
+cargo test --workspace                   # Rust 14개 (collector 9, hardware 5), Windows 전용 1개 별도
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check                  # rustfmt.toml: max_width = 140
-npm --prefix ui run typecheck && npm --prefix ui test   # vitest 33개
+npm --prefix ui run typecheck && npm --prefix ui test   # vitest 38개
 npm run dev                              # 앱 개발 모드 (Next dev :3456 + Tauri)
 npx tauri build --bundles app            # macOS .app만 빠르게
 ```
@@ -57,6 +57,10 @@ npx tauri build --bundles app            # macOS .app만 빠르게
 - **`next dev`가 `ui/AGENTS.md`를 생성/복구**한다. 커밋된 상태로 둔다.
 - **CSP**(`tauri.conf.json`): 외부 폰트/스크립트·인라인 스크립트 금지 → 폰트는 `@fontsource`로 번들.
 - **macOS 디스크**: `/System/Volumes/*`는 `/`와 같은 컨테이너라 숨긴다 (`visible_disk`). `/`는 읽기 전용(sealed)으로 마운트되므로 `readOnly`에서 예외로 둔다 (`read_only_volume`). 읽기 전용 볼륨은 용량 경고를 내지 않는다.
+- **GPU·배터리**는 `Hardware`의 별도 스레드가 읽는다. 외부 명령이 멈춰도 수집은 계속되고, GPU 값은 15초 뒤 사라진다. 외부 명령은 `quiet_command`로 실행한다(Windows 콘솔 창 방지).
+- **Windows 종료**: `taskkill`을 `/F` 없이 실행한다. sysinfo의 `kill()`은 항상 `/F`다.
+- **`ioreg`**: Intel Mac은 `PerformanceStatisticsAccum`이 먼저 나온다. `PerformanceStatistics` 안에서만 읽는다.
+- **모달**은 `useModalFocus` + 뒤 화면 `inert`로 포커스를 가둔다.
 - **Linux 스레드**: sysinfo가 스레드를 프로세스로 넣으므로 `thread_kind().is_some()`은 제외한다.
 - **프로세스 CPU%**는 코어당 100% 기준(top 방식). 막대는 코어 수로 나눠 그린다.
 - RTK 훅이 `vitest` 출력을 가린다. 결과가 안 보이면 `ui/.vitest/json/output.json`을 보거나 `rtk proxy npx vitest run`.
@@ -66,7 +70,7 @@ npx tauri build --bundles app            # macOS .app만 빠르게
 - README 영상(`assets/demo.*`)은 `ui/out`에 `__TAURI_INTERNALS__`를 가짜로 넣고 가상 데이터로 녹화했다. 실제 화면을 녹화해 올리지 않는다.
 
 ## 릴리스
-`git tag vX.Y.Z && git push origin vX.Y.Z` → `release.yml`:
+`git tag vX.Y.Z && git push origin vX.Y.Z` → `release.yml` (태그와 `tauri.conf.json` 버전이 다르면 바로 실패):
 1. `app`: tauri-action으로 macOS(arm64, x64)·Linux(deb/rpm/AppImage)·Windows(msi/nsis) 빌드 → **draft** 릴리스
 2. `publish`: draft 해제
 - 코드 서명 없음 (macOS `xattr -cr`, Windows SmartScreen 안내는 README).

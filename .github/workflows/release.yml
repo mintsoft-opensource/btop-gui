@@ -16,7 +16,22 @@ env:
   TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - name: Check that the tag matches the app version
+        run: |
+          version="$(jq -r .version src-tauri/tauri.conf.json)"
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::Tag $TAG does not match app version $version"
+            exit 1
+          fi
+
   app:
+    needs: version
     strategy:
       fail-fast: false
       matrix:
@@ -72,4 +87,4 @@ jobs:
       - name: Publish the draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release edit "$TAG" --draft=false --latest
+        run: gh release edit "$TAG" --draft=false ${{ github.event_name == 'push' && '--latest' || '' }}

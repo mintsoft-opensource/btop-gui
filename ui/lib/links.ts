@@ -61,7 +61,7 @@ export class LocalLink {
     const { invoke } = await import('@tauri-apps/api/core');
     try {
       await invoke('kill_process', { pid, startedAt, force });
-      return { ok: true, message: force ? 'SIGKILL sent' : 'SIGTERM sent' };
+      return { ok: true, message: force ? 'force kill sent' : 'asked to quit' };
     } catch (error) {
       return { ok: false, message: String(error) };
     }

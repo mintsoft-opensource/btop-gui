@@ -2,8 +2,8 @@ use std::collections::HashSet;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use sysinfo::{
-    Components, CpuRefreshKind, Disks, MemoryRefreshKind, Networks, Pid, ProcessRefreshKind, ProcessesToUpdate, RefreshKind, Signal,
-    System, UpdateKind, Users,
+    Components, CpuRefreshKind, Disks, MemoryRefreshKind, Networks, Pid, ProcessRefreshKind, ProcessesToUpdate, RefreshKind, System,
+    UpdateKind, Users,
 };
 
 use crate::hardware::Hardware;
@@ -73,6 +73,7 @@ impl Collector {
 
         let processes = self.processes(seconds);
         let temperatures = self.temperatures();
+        let (gpus, battery) = self.hardware.read();
         Snapshot {
             at: unix_millis(),
             host: HostInfo {
@@ -96,8 +97,8 @@ impl Collector {
             networks: self.networks(seconds),
             temperatures,
             processes,
-            gpus: self.hardware.gpus(),
-            battery: self.hardware.battery(self.ticks),
+            gpus,
+            battery,
         }
     }
 
@@ -117,6 +118,7 @@ impl Collector {
 
     fn disks(&self, seconds: f64) -> Vec<DiskInfo> {
         let mut seen = HashSet::new();
+        let mut counted = HashSet::new();
         self.disks
             .list()
             .iter()
@@ -127,6 +129,13 @@ impl Collector {
                     return None;
                 }
                 let usage = disk.usage();
+                let device = device_key(
+                    cfg!(target_os = "linux"),
+                    &disk.name().to_string_lossy(),
+                    usage.total_read_bytes,
+                    usage.total_written_bytes,
+                );
+                let first = device.is_none_or(|device| counted.insert(device));
                 let read_only = read_only_volume(&mount, disk.is_read_only());
                 Some(DiskInfo {
                     name: disk.name().to_string_lossy().to_string(),
@@ -134,8 +143,8 @@ impl Collector {
                     file_system,
                     total: disk.total_space(),
                     available: disk.available_space(),
-                    read_rate: rate(usage.read_bytes, seconds),
-                    write_rate: rate(usage.written_bytes, seconds),
+                    read_rate: if first { rate(usage.read_bytes, seconds) } else { 0 },
+                    write_rate: if first { rate(usage.written_bytes, seconds) } else { 0 },
                     removable: disk.is_removable(),
                     read_only,
                 })
@@ -230,13 +239,34 @@ pub fn kill(pid: u32, started_at: u64, force: bool) -> Result<(), String> {
     if process.start_time().abs_diff(started_at) > START_TIME_TOLERANCE_SECS {
         return Err(format!("pid {pid} now belongs to a different process"));
     }
-    let signal = if force { Signal::Kill } else { Signal::Term };
-    let sent = process.kill_with(signal).unwrap_or_else(|| process.kill());
-    if sent {
-        Ok(())
-    } else {
-        Err(format!("could not signal pid {pid} (permission denied?)"))
+    if force {
+        return process
+            .kill()
+            .then_some(())
+            .ok_or_else(|| format!("could not end pid {pid} (permission denied?)"));
     }
+    terminate(process)
+}
+
+#[cfg(not(windows))]
+fn terminate(process: &sysinfo::Process) -> Result<(), String> {
+    process
+        .kill_with(sysinfo::Signal::Term)
+        .unwrap_or(false)
+        .then_some(())
+        .ok_or_else(|| format!("could not signal pid {} (permission denied?)", process.pid()))
+}
+
+#[cfg(windows)]
+fn terminate(process: &sysinfo::Process) -> Result<(), String> {
+    let pid = process.pid().to_string();
+    let closed = crate::hardware::quiet_command("taskkill.exe")
+        .args(["/PID", &pid])
+        .output()
+        .is_ok_and(|output| output.status.success());
+    closed
+        .then_some(())
+        .ok_or_else(|| format!("pid {pid} does not accept close requests; use FORCE KILL"))
 }
 
 fn process_refresh() -> ProcessRefreshKind {
@@ -275,6 +305,13 @@ fn visible_disk(mount: &str, file_system: &str) -> bool {
 
 fn read_only_volume(mount: &str, read_only: bool) -> bool {
     read_only && mount != "/"
+}
+
+fn device_key(by_name: bool, name: &str, read: u64, written: u64) -> Option<String> {
+    if by_name {
+        return Some(name.to_string());
+    }
+    (read + written > 0).then(|| format!("{read}/{written}"))
 }
 
 fn cpu_temperature<'a>(sensors: impl Iterator<Item = &'a Temperature>) -> Option<f32> {
@@ -355,10 +392,43 @@ mod tests {
         assert!(!read_only_volume("/", true));
     }
 
-    #[cfg(unix)]
+    #[test]
+    fn identifies_volumes_that_share_a_device() {
+        assert_eq!(device_key(true, "/dev/sda2", 0, 0), device_key(true, "/dev/sda2", 9, 9));
+        assert_ne!(device_key(true, "/dev/sda1", 5, 5), device_key(true, "/dev/sda2", 5, 5));
+        assert_eq!(device_key(false, "Data", 700, 300), device_key(false, "Backup", 700, 300));
+        assert_ne!(device_key(false, "Untitled", 700, 300), device_key(false, "Untitled", 10, 20));
+        assert_eq!(device_key(false, "Idle", 0, 0), None);
+    }
+
+    fn long_running_child() -> std::process::Child {
+        let (program, args): (&str, &[&str]) = if cfg!(windows) {
+            ("ping", &["-n", "30", "127.0.0.1"])
+        } else {
+            ("sleep", &["30"])
+        };
+        std::process::Command::new(program)
+            .args(args)
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap()
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_refused_close_request_never_kills() {
+        let mut child = long_running_child();
+        let result = kill(child.id(), unix_millis() / 1000, false);
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        let survived = child.try_wait().unwrap().is_none();
+        child.kill().ok();
+        child.wait().unwrap();
+        assert!(result.is_ok() || survived);
+    }
+
     #[test]
     fn signals_only_the_process_that_was_selected() {
-        let mut child = std::process::Command::new("sleep").arg("30").spawn().unwrap();
+        let mut child = long_running_child();
         let pid = child.id();
         let started_at = unix_millis() / 1000;
 

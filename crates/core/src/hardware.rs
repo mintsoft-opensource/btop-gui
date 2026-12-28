@@ -1,62 +1,134 @@
+use std::io::ErrorKind;
+use std::path::Path;
 use std::process::Command;
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use crate::snapshot::{BatteryInfo, GpuInfo};
 
-const BATTERY_EVERY: u64 = 10;
+const GPU_EVERY: Duration = Duration::from_secs(1);
+const BATTERY_EVERY: Duration = Duration::from_secs(10);
+const RETRY_AFTER: Duration = Duration::from_secs(30);
+const EXPIRES_AFTER: Duration = Duration::from_secs(15);
 
 #[derive(Default)]
-pub struct Hardware {
+struct Readings {
+    gpus: Vec<GpuInfo>,
+    gpus_at: Option<Instant>,
     battery: Option<BatteryInfo>,
-    nvidia_missing: bool,
+}
+
+pub struct Hardware {
+    readings: Arc<Mutex<Readings>>,
+}
+
+impl Default for Hardware {
+    fn default() -> Self {
+        let readings = Arc::new(Mutex::new(Readings::default()));
+        let shared = Arc::downgrade(&readings);
+        thread::spawn(move || {
+            let mut nvidia = Nvidia::default();
+            let mut battery_at: Option<Instant> = None;
+            while shared.strong_count() > 0 {
+                let battery = battery_at.is_none_or(|at| at.elapsed() >= BATTERY_EVERY).then(|| {
+                    battery_at = Some(Instant::now());
+                    platform_battery()
+                });
+                let gpus = platform_gpus().map(|mut gpus| {
+                    gpus.extend(nvidia.gpus());
+                    gpus
+                });
+                let Some(readings) = shared.upgrade() else { break };
+                if let Ok(mut readings) = readings.lock() {
+                    if let Some(battery) = battery {
+                        readings.battery = battery;
+                    }
+                    if let Some(gpus) = gpus {
+                        readings.gpus = gpus;
+                        readings.gpus_at = Some(Instant::now());
+                    }
+                }
+                drop(readings);
+                thread::sleep(GPU_EVERY);
+            }
+        });
+        Self { readings }
+    }
 }
 
 impl Hardware {
-    pub fn gpus(&mut self) -> Vec<GpuInfo> {
-        let mut gpus = platform_gpus();
-        if !self.nvidia_missing && !cfg!(target_os = "macos") {
-            match run(
-                "nvidia-smi",
-                &[
-                    "--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu",
-                    "--format=csv,noheader,nounits",
-                ],
-            ) {
-                Some(output) => gpus.extend(parse_nvidia_smi(&output)),
-                None => self.nvidia_missing = true,
-            }
-        }
-        gpus
-    }
-
-    pub fn battery(&mut self, tick: u64) -> Option<BatteryInfo> {
-        if tick % BATTERY_EVERY == 1 {
-            self.battery = platform_battery();
-        }
-        self.battery.clone()
+    pub fn read(&self) -> (Vec<GpuInfo>, Option<BatteryInfo>) {
+        let Ok(readings) = self.readings.lock() else {
+            return Default::default();
+        };
+        let fresh = readings.gpus_at.is_some_and(|at| at.elapsed() < EXPIRES_AFTER);
+        (if fresh { readings.gpus.clone() } else { Vec::new() }, readings.battery.clone())
     }
 }
 
-fn run(program: &str, args: &[&str]) -> Option<String> {
-    let output = Command::new(program).args(args).output().ok()?;
-    output
-        .status
-        .success()
-        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+#[derive(Default)]
+struct Nvidia {
+    missing: bool,
+    retry_at: Option<Instant>,
+}
+
+impl Nvidia {
+    fn gpus(&mut self) -> Vec<GpuInfo> {
+        if cfg!(target_os = "macos") || self.missing || self.retry_at.is_some_and(|at| Instant::now() < at) {
+            return Vec::new();
+        }
+        match run(
+            "nvidia-smi",
+            &[
+                "--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu",
+                "--format=csv,noheader,nounits",
+            ],
+        ) {
+            Ok(output) => parse_nvidia_smi(&output),
+            Err(kind) => {
+                self.missing = kind == ErrorKind::NotFound;
+                self.retry_at = Some(Instant::now() + RETRY_AFTER);
+                Vec::new()
+            }
+        }
+    }
+}
+
+pub(crate) fn quiet_command(program: &str) -> Command {
+    #[allow(unused_mut)]
+    let mut command = Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+}
+
+fn run(program: &str, args: &[&str]) -> Result<String, ErrorKind> {
+    let output = quiet_command(program).args(args).output().map_err(|error| error.kind())?;
+    if output.status.success() {
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    } else {
+        Err(ErrorKind::Other)
+    }
 }
 
 #[cfg(target_os = "macos")]
-fn platform_gpus() -> Vec<GpuInfo> {
+fn platform_gpus() -> Option<Vec<GpuInfo>> {
     run("ioreg", &["-r", "-d", "1", "-w", "0", "-c", "IOAccelerator"])
+        .ok()
         .map(|output| parse_ioreg(&output))
-        .unwrap_or_default()
 }
 
 #[cfg(target_os = "linux")]
-fn platform_gpus() -> Vec<GpuInfo> {
+fn platform_gpus() -> Option<Vec<GpuInfo>> {
     use std::fs;
     let read = |path: std::path::PathBuf| fs::read_to_string(path).ok().map(|text| text.trim().to_string());
     let Ok(entries) = fs::read_dir("/sys/class/drm") else {
-        return Vec::new();
+        return Some(Vec::new());
     };
     let mut cards: Vec<_> = entries
         .flatten()
@@ -68,7 +140,7 @@ fn platform_gpus() -> Vec<GpuInfo> {
         })
         .collect();
     cards.sort();
-    cards
+    let gpus = cards
         .into_iter()
         .filter_map(|card| {
             let device = card.join("device");
@@ -89,30 +161,36 @@ fn platform_gpus() -> Vec<GpuInfo> {
                 temperature,
             })
         })
-        .collect()
+        .collect();
+    Some(gpus)
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-fn platform_gpus() -> Vec<GpuInfo> {
-    Vec::new()
+fn platform_gpus() -> Option<Vec<GpuInfo>> {
+    Some(Vec::new())
 }
 
 #[cfg(target_os = "macos")]
 fn platform_battery() -> Option<BatteryInfo> {
-    parse_pmset(&run("pmset", &["-g", "batt"])?)
+    parse_pmset(&run("pmset", &["-g", "batt"]).ok()?)
 }
 
 #[cfg(target_os = "linux")]
 fn platform_battery() -> Option<BatteryInfo> {
-    use std::fs;
-    let read = |path: std::path::PathBuf| fs::read_to_string(path).ok().map(|text| text.trim().to_string());
-    fs::read_dir("/sys/class/power_supply").ok()?.flatten().find_map(|entry| {
-        let path = entry.path();
-        if read(path.join("type"))?.as_str() != "Battery" {
+    read_battery(Path::new("/sys/class/power_supply"))
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn read_battery(root: &Path) -> Option<BatteryInfo> {
+    let read = |path: &Path, file: &str| std::fs::read_to_string(path.join(file)).ok().map(|text| text.trim().to_string());
+    let mut supplies: Vec<_> = std::fs::read_dir(root).ok()?.flatten().map(|entry| entry.path()).collect();
+    supplies.sort();
+    supplies.iter().find_map(|path| {
+        if read(path, "type")? != "Battery" || read(path, "scope").is_some_and(|scope| scope == "Device") {
             return None;
         }
-        let percent: f32 = read(path.join("capacity"))?.parse().ok()?;
-        let status = read(path.join("status")).unwrap_or_default();
+        let percent: f32 = read(path, "capacity")?.parse().ok()?;
+        let status = read(path, "status").unwrap_or_default();
         Some(BatteryInfo {
             percent,
             charging: status == "Charging",
@@ -132,11 +210,13 @@ pub(crate) fn parse_ioreg(output: &str) -> Vec<GpuInfo> {
     output
         .split("+-o ")
         .filter_map(|block| {
-            let usage: f32 = number_after(block, "\"Device Utilization %\"=")?;
+            let statistics = &block[block.find("\"PerformanceStatistics\" = {")?..];
+            let statistics = &statistics[..statistics.find('}').unwrap_or(statistics.len())];
+            let usage: f32 = number_after(statistics, "\"Device Utilization %\"=")?;
             Some(GpuInfo {
                 name: quoted_after(block, "\"model\" = \"").unwrap_or_else(|| "GPU".into()),
                 usage,
-                memory_used: number_after(block, "\"In use system memory\"="),
+                memory_used: number_after(statistics, "\"In use system memory\"="),
                 memory_total: None,
                 temperature: None,
             })
@@ -214,6 +294,45 @@ mod tests {
         assert_eq!(gpus[0].usage, 37.0);
         assert_eq!(gpus[0].memory_used, Some(2_578_382_848));
         assert!(parse_ioreg("+-o IOService <class IOService>").is_empty());
+    }
+
+    #[test]
+    fn ignores_accumulated_gpu_statistics() {
+        let output = r#"+-o AMDRadeonX4000  <class AMDRadeonX4000>
+    {
+      "PerformanceStatisticsAccum" = {"Device Utilization %"=0,"In use system memory"=1}
+      "PerformanceStatistics" = {"Device Utilization %"=5,"In use system memory"=4096}
+    }"#;
+        let gpus = parse_ioreg(output);
+        assert_eq!(gpus[0].usage, 5.0);
+        assert_eq!(gpus[0].memory_used, Some(4096));
+    }
+
+    #[test]
+    fn prefers_the_system_battery_over_peripherals() {
+        let root = std::env::temp_dir().join(format!("btop-gui-power-{}", std::process::id()));
+        let supply = |name: &str, files: &[(&str, &str)]| {
+            std::fs::create_dir_all(root.join(name)).unwrap();
+            for (file, text) in files {
+                std::fs::write(root.join(name).join(file), text).unwrap();
+            }
+        };
+        supply(
+            "a_mouse",
+            &[
+                ("type", "Battery\n"),
+                ("scope", "Device\n"),
+                ("capacity", "15\n"),
+                ("status", "Discharging\n"),
+            ],
+        );
+        let peripheral_only = read_battery(&root);
+        supply("BAT0", &[("type", "Battery\n"), ("capacity", "80\n"), ("status", "Charging\n")]);
+        let laptop = read_battery(&root);
+        std::fs::remove_dir_all(&root).unwrap();
+
+        assert_eq!(peripheral_only, None);
+        assert_eq!(laptop.map(|battery| (battery.percent, battery.charging)), Some((80.0, true)));
     }
 
     #[test]

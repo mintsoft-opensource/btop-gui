@@ -8,10 +8,9 @@ import { Panel, TONE_TEXT, caption, cx, type Tone } from './ui';
 const STATUS: Record<Tone, { label: string; badge: string; border: string }> = {
   ok: { label: 'NORMAL', badge: 'border-phosphor/40 text-phosphor', border: 'border-line hover:border-line-strong' },
   warn: { label: 'WARNING', badge: 'border-amber bg-amber/10 text-amber', border: 'border-amber/60 shadow-lg shadow-amber/10' },
-  crit: { label: 'CRITICAL', badge: 'border-red bg-red/15 text-red animate-blink', border: 'border-red/70 shadow-lg shadow-red/20' },
+  crit: { label: 'CRITICAL', badge: 'border-red bg-red/15 text-red', border: 'border-red/70 shadow-lg shadow-red/20' },
 };
 const EVENT_DOT: Record<AlertEvent['level'], string> = { ok: 'bg-phosphor', warn: 'bg-amber', crit: 'bg-red' };
-const ALERT_SOURCED = new Set<Metric>(['cpu', 'memory', 'disk', 'battery']);
 
 export function alertsFor(alerts: Alert[], metric: Metric): Alert[] {
   return alerts.filter((alert) => metricOf(alert) === metric);
@@ -60,24 +59,25 @@ interface TileProps {
 }
 
 export function Tile({ card, alerts, index, capacity, spanSeconds, onOpen }: TileProps) {
-  const tone: Tone = ALERT_SOURCED.has(card.id) ? overall(alerts) : card.tone;
+  const tone = overall(alerts);
+  const valueTone = overall(alerts.filter((alert) => alert.id === card.id));
   const reason = alerts.find((alert) => alert.level === 'crit') ?? alerts[0];
   return (
     <button
-      className={cx('flex min-h-0 cursor-pointer flex-col rounded-lg border bg-panel px-3.5 pt-2.5 pb-2.5 text-left font-mono text-fg transition-colors', STATUS[tone].border)}
+      className={cx('flex min-h-0 cursor-pointer flex-col overflow-hidden rounded-lg border bg-panel px-3.5 pt-2.5 pb-2.5 text-left font-mono text-fg transition-colors', STATUS[tone].border)}
       onClick={onOpen}
       title={`${card.label} details (${index + 1})`}
     >
-      <span className="flex items-center justify-between gap-2">
+      <span className="flex shrink-0 items-center justify-between gap-2">
         <span className="font-display text-[11px] tracking-[0.3em] text-muted">
           {card.label} <kbd className="ml-1 rounded-[3px] border border-line px-1 font-mono text-[9px] tracking-normal">{index + 1}</kbd>
         </span>
         <Badge tone={tone} />
       </span>
-      <b className={cx('mt-1 truncate font-display text-[30px] leading-none font-bold', TONE_TEXT[tone])}>{card.value}</b>
-      <span className="mt-1 truncate text-[11px] text-muted">{card.detail}</span>
-      {reason && <span className={cx('mt-0.5 truncate text-[11px]', TONE_TEXT[reason.level])}>▲ {reason.message}</span>}
-      <Graph series={card.series} max={card.max} capacity={capacity} mirrored={card.mirrored} spanSeconds={spanSeconds} className="mt-2" />
+      <b className={cx('mt-1 shrink-0 truncate font-display text-[30px] leading-none font-bold', TONE_TEXT[valueTone])}>{card.value}</b>
+      <span className="mt-1 shrink-0 truncate text-[11px] text-muted">{card.detail}</span>
+      {reason && <span className={cx('mt-0.5 shrink-0 truncate text-[11px]', TONE_TEXT[reason.level])}>▲ {reason.message}</span>}
+      <Graph series={card.series} max={card.max} capacity={capacity} mirrored={card.mirrored} spanSeconds={spanSeconds} className="mt-2 min-h-0" />
     </button>
   );
 }
