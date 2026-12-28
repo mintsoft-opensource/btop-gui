@@ -5,6 +5,7 @@ import { MAX_EVENTS, detectAlerts, diffAlerts, type Alert, type AlertEvent, type
 import { hostLabel } from '@/lib/format';
 import { sampleSpanSeconds } from '@/lib/history';
 import { shortcutKey } from '@/lib/keys';
+import { WIDGET_IDS, compact, defaultLayout, type LayoutItem, type WidgetId } from '@/lib/layout';
 import { LocalLink, isTauri, type LinkState } from '@/lib/links';
 import { arrange, type SortKey, type ViewMode } from '@/lib/processes';
 import { getServerSettings, getSettings, subscribeSettings, updateSettings } from '@/lib/settings';
@@ -15,6 +16,7 @@ import { CpuPanel } from './CpuPanel';
 import { DiskPanel } from './DiskPanel';
 import { GpuPanel } from './GpuPanel';
 import { KillDialog } from './KillDialog';
+import { LayoutGrid, LayoutToolbar } from './LayoutGrid';
 import { MemoryPanel } from './MemoryPanel';
 import { metricCards, type Metric } from './metrics';
 import { NetworkPanel } from './NetworkPanel';
@@ -22,6 +24,7 @@ import type { PanelProps } from './PanelProps';
 import { ProcessPanel } from './ProcessPanel';
 import { SettingsDialog } from './SettingsDialog';
 import { button, cx } from './ui';
+import { CoresWidget, InterfacesWidget, SensorsWidget, SystemWidget, TopAppsWidget, VolumesWidget } from './Widgets';
 
 const STATUS_LABEL: Record<LinkState['status'], string> = {
   connecting: 'STARTING',
@@ -46,6 +49,7 @@ const DETAIL: Record<Metric, (props: PanelProps) => React.ReactNode> = {
 
 const MODE_KEYS: Record<string, ViewMode> = { a: 'apps', l: 'list', t: 'tree' };
 const SORT_KEYS: Record<string, SortKey> = { c: 'cpu', m: 'memory', p: 'pid' };
+const WIDE_QUERY = '(min-width: 900px)';
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 const EMPTY = 'relative z-2 grid flex-1 place-content-center gap-2 text-center text-sm';
 const ICON_BUTTON = cx(button('quiet'), 'px-2 py-[3px] text-sm leading-tight tracking-normal');
@@ -90,6 +94,7 @@ export function Monitor() {
   const [link, setLink] = useState<LocalLink | null>(null);
   const [desktop, setDesktop] = useState<boolean | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [macChrome, setMacChrome] = useState(false);
   const [detail, setDetail] = useState<Metric | null>(null);
   const [mode, setMode] = useState<ViewMode>('apps');
@@ -162,6 +167,16 @@ export function Monitor() {
   );
   const cards = useMemo(() => (snapshot && state ? metricCards(snapshot, state.history, settings.tempUnit) : []), [snapshot, state, settings.tempUnit]);
 
+  const present = cards.map((card) => card.id).join();
+  const available = useMemo(() => WIDGET_IDS.filter((id) => !(id in DETAIL) || present.split(',').includes(id)), [present]);
+  const layout = useMemo(
+    () => (settings.layout ? compact(settings.layout.filter((item) => available.includes(item.id))) : defaultLayout(available)),
+    [settings.layout, available],
+  );
+  const changeLayout = (next: LayoutItem[] | null) =>
+    updateSettings({ layout: next && [...next, ...(settings.layout ?? []).filter((item) => !available.includes(item.id))] });
+  const processesShown = layout.some((item) => item.id === 'processes');
+
   const changeSort = useCallback(
     (key: SortKey) => {
       if (key === sort) setReverse((value) => !value);
@@ -204,6 +219,10 @@ export function Monitor() {
         if (event.key === 'Escape') setDetail(null);
         return;
       }
+      if (editing) {
+        if (event.key === 'Escape' || shortcutKey(event) === 'e') setEditing(false);
+        return;
+      }
       const typing = event.target instanceof HTMLInputElement;
       if (event.key === 'Escape') {
         if (typing) (event.target as HTMLInputElement).blur();
@@ -212,6 +231,20 @@ export function Monitor() {
       }
       if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
       const key = shortcutKey(event);
+      if (key === 'e') {
+        if (window.matchMedia(WIDE_QUERY).matches) setEditing(true);
+        return;
+      }
+      if (key === ',') {
+        setShowSettings(true);
+        return;
+      }
+      if (/^[1-9]$/.test(key)) {
+        const card = cards[Number(key) - 1];
+        if (card) setDetail(card.id);
+        return;
+      }
+      if (!processesShown) return;
       const row = rows.find((item) => item.key === selected);
       if (key === 'ArrowDown' || key === 'ArrowUp') {
         event.preventDefault();
@@ -222,16 +255,11 @@ export function Monitor() {
       } else if ((key === 'ArrowRight' || key === 'ArrowLeft' || key === 'Enter') && row?.kind === 'group') {
         event.preventDefault();
         toggleGroup(row.key, key === 'Enter' ? undefined : key === 'ArrowRight');
-      } else if (key === ',') {
-        setShowSettings(true);
       } else if (key === '/') {
         event.preventDefault();
         filterRef.current?.focus();
       } else if (key === 'k' && row?.kind === 'process') {
         setKillTarget(row.process);
-      } else if (/^[1-9]$/.test(key)) {
-        const card = cards[Number(key) - 1];
-        if (card) setDetail(card.id);
       } else if (MODE_KEYS[key]) {
         changeMode(MODE_KEYS[key]);
       } else if (SORT_KEYS[key]) {
@@ -240,7 +268,7 @@ export function Monitor() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [killTarget, showSettings, detail, selected, rows, cards, changeSort, changeMode, moveSelection, toggleGroup]);
+  }, [killTarget, showSettings, detail, editing, processesShown, selected, rows, cards, changeSort, changeMode, moveSelection, toggleGroup]);
 
   useEffect(() => {
     if (selected !== null && snapshot && !rows.some((row) => row.key === selected)) setSelected(null);
@@ -257,6 +285,53 @@ export function Monitor() {
           tempUnit: settings.tempUnit,
         }
       : null;
+  const renderWidget = (id: WidgetId) => {
+    if (!panel || !snapshot || !state) return null;
+    switch (id) {
+      case 'events':
+        return <EventLog events={events} />;
+      case 'processes':
+        return (
+          <ProcessPanel
+            ref={filterRef}
+            snapshot={snapshot}
+            rows={rows}
+            trends={state.processHistory}
+            sort={sort}
+            reverse={reverse}
+            mode={mode}
+            filter={filter}
+            selected={selected}
+            onSort={changeSort}
+            onMode={changeMode}
+            onFilter={setFilter}
+            onSelect={setSelected}
+            onToggle={toggleGroup}
+            onKill={setKillTarget}
+          />
+        );
+      case 'cores':
+        return <CoresWidget {...panel} />;
+      case 'volumes':
+        return <VolumesWidget {...panel} />;
+      case 'interfaces':
+        return <InterfacesWidget {...panel} />;
+      case 'sensors':
+        return <SensorsWidget {...panel} />;
+      case 'topCpu':
+        return <TopAppsWidget {...panel} by="cpu" />;
+      case 'topMemory':
+        return <TopAppsWidget {...panel} by="memory" />;
+      case 'system':
+        return <SystemWidget {...panel} />;
+      default: {
+        const index = cards.findIndex((card) => card.id === id);
+        return index < 0 ? null : (
+          <Tile card={cards[index]} alerts={alertsFor(alerts, id)} index={index} capacity={panel.capacity} spanSeconds={panel.spanSeconds} onOpen={() => setDetail(id)} />
+        );
+      }
+    }
+  };
   const openDetail = detail && cards.some((card) => card.id === detail) ? detail : null;
 
   return (
@@ -294,6 +369,15 @@ export function Monitor() {
             >
               {colorMode === 'dark' ? '☀' : '☾'}
             </button>
+            <button
+              className={cx(button(editing ? 'on' : 'quiet'), 'px-2 py-[3px] text-sm leading-tight tracking-normal max-[900px]:hidden')}
+              onClick={() => setEditing((value) => !value)}
+              title="Edit layout (e)"
+              aria-label="Edit layout"
+              aria-pressed={editing}
+            >
+              ▦
+            </button>
             <button className={ICON_BUTTON} onClick={() => setShowSettings(true)} title="Settings (,)" aria-label="Settings">⚙</button>
           </div>
         </div>
@@ -314,48 +398,17 @@ export function Monitor() {
       )}
 
       {snapshot && state && panel && (
-        <main className="relative z-2 grid min-h-0 flex-1 grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-3 px-[18px] py-3 max-[900px]:grid-cols-1 max-[900px]:grid-rows-none max-[900px]:px-4">
+        <main className="relative z-2 flex min-h-0 flex-1 flex-col gap-3 px-[18px] py-3 max-[900px]:px-4">
           <StatusStrip snapshot={snapshot} alerts={alerts} tempUnit={settings.tempUnit} />
-          <div className="grid min-h-0 auto-rows-fr grid-cols-2 gap-3 max-[900px]:auto-rows-[200px]">
-            {cards.map((card, index) => (
-              <Tile
-                key={card.id}
-                card={card}
-                alerts={alertsFor(alerts, card.id)}
-                index={index}
-                capacity={panel.capacity}
-                spanSeconds={panel.spanSeconds}
-                onOpen={() => setDetail(card.id)}
-              />
-            ))}
-          </div>
-          <div className="grid min-h-0 grid-rows-[minmax(110px,170px)_minmax(0,1fr)] gap-3 max-[900px]:grid-rows-[170px_70vh]">
-            <EventLog events={events} />
-            <ProcessPanel
-              ref={filterRef}
-              snapshot={snapshot}
-              rows={rows}
-              trends={state.processHistory}
-              sort={sort}
-              reverse={reverse}
-              mode={mode}
-              filter={filter}
-              selected={selected}
-              onSort={changeSort}
-              onMode={changeMode}
-              onFilter={setFilter}
-              onSelect={setSelected}
-              onToggle={toggleGroup}
-              onKill={setKillTarget}
-            />
-          </div>
+          {editing && <LayoutToolbar layout={layout} available={available} customized={settings.layout !== null} onChange={changeLayout} onDone={() => setEditing(false)} />}
+          <LayoutGrid layout={layout} editing={editing} onChange={changeLayout} render={renderWidget} />
         </main>
       )}
 
       <footer className="relative z-2 flex justify-between gap-3 overflow-hidden border-t border-line px-[18px] pt-1.5 pb-2 text-[10px] tracking-[0.08em] whitespace-nowrap text-muted">
         <span className="truncate">{snapshot ? `${snapshot.host.os} · ${snapshot.host.kernel} · ${snapshot.host.arch}` : ''}</span>
         <span className="truncate max-[900px]:hidden">
-          1-{Math.max(1, cards.length)} details · a l t view · / filter · ↑↓ select · ←→ expand · c m p sort · k end · , settings
+          1-{Math.max(1, cards.length)} details · a l t view · / filter · ↑↓ select · ←→ expand · c m p sort · k end · e layout · , settings
         </span>
       </footer>
 
