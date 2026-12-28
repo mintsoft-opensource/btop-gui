@@ -6,7 +6,7 @@ btop에서 영감을 받은 크로스플랫폼(macOS·Windows·Linux) GUI 시스
 ## 구조
 | 경로 | 역할 |
 |---|---|
-| `crates/core` | `Collector`(sysinfo 0.38) → `Snapshot`, `kill(pid, force)`. GPU·배터리는 `hardware.rs` (macOS `ioreg`/`pmset`, Linux sysfs·`nvidia-smi`) |
+| `crates/core` | `Collector`(sysinfo 0.38) → `Snapshot`, `kill(pid, started_at, force)`. GPU·배터리는 `hardware.rs` (macOS `ioreg`/`pmset`, Linux sysfs·`nvidia-smi`) |
 | `src-tauri` | Tauri 2 셸. 수집 스레드가 `snapshot` 이벤트를 emit. 커맨드 `kill_process`, `set_interval`(250~60000ms) |
 | `ui` | Next.js 16 정적 export(`ui/out`) + Tailwind CSS v4. 관제 화면 하나 |
 | `.github/workflows` | `ci.yml`(푸시/PR), `release.yml`(`v*` 태그) |
@@ -29,10 +29,10 @@ btop에서 영감을 받은 크로스플랫폼(macOS·Windows·Linux) GUI 시스
 ```bash
 export PATH="$HOME/.cargo/bin:$PATH"     # 필수: Homebrew rustc(1.89)는 Tauri(1.90+ 요구)를 못 빌드
 npm ci && npm --prefix ui ci
-cargo test --workspace                   # Rust 9개 (collector 6, hardware 3)
+cargo test --workspace                   # Rust 11개 (collector 8, hardware 3)
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check                  # rustfmt.toml: max_width = 140
-npm --prefix ui run typecheck && npm --prefix ui test   # vitest 22개
+npm --prefix ui run typecheck && npm --prefix ui test   # vitest 23개
 npm run dev                              # 앱 개발 모드 (Next dev :3456 + Tauri)
 npx tauri build --bundles app            # macOS .app만 빠르게
 ```
@@ -42,7 +42,7 @@ npx tauri build --bundles app            # macOS .app만 빠르게
 - Rust 2024 edition, 들여쓰기 4칸(rustfmt). TS/TSX 2칸. 불필요한 주석 금지.
 - 수집 로직은 `crates/core`에만 둔다.
 - 새 순수 함수에는 테스트를 붙인다 (Rust `#[cfg(test)]`, UI `ui/lib/lib.test.ts`).
-- PID 0·1·자기 자신은 `kill()`이 거부한다.
+- PID 0·1·자기 자신은 `kill()`이 거부한다. 시작 시각이 화면에서 고른 프로세스와 다르면(PID 재사용) 역시 거부한다.
 - 공개 저장소다. 내부 IP·호스트명·토큰·사용자 경로·실제 프로세스 목록이 보이는 스크린샷을 커밋하지 않는다.
 - 버전은 `Cargo.toml`(workspace), `src-tauri/tauri.conf.json`, `package.json`, `ui/package.json` 네 곳(+ 두 `package-lock.json`의 루트 version)을 같이 올린다.
 - UI 스타일은 Tailwind 유틸리티로 쓴다. `globals.css`에는 토큰과 복잡한 장식 배경(스캔라인·레이더·배경 격자)만 둔다.
@@ -55,7 +55,7 @@ npx tauri build --bundles app            # macOS .app만 빠르게
 - **TypeScript는 5.x 고정**. 7.x(네이티브)는 Next 빌드와 맞지 않는다.
 - **`next dev`가 `ui/AGENTS.md`를 생성/복구**한다. 커밋된 상태로 둔다.
 - **CSP**(`tauri.conf.json`): 외부 폰트/스크립트·인라인 스크립트 금지 → 폰트는 `@fontsource`로 번들.
-- **macOS 디스크**: `/System/Volumes/*`는 `/`와 같은 컨테이너라 숨긴다 (`visible_disk`).
+- **macOS 디스크**: `/System/Volumes/*`는 `/`와 같은 컨테이너라 숨긴다 (`visible_disk`). `/`는 읽기 전용(sealed)으로 마운트되므로 `readOnly`에서 예외로 둔다 (`read_only_volume`). 읽기 전용 볼륨은 용량 경고를 내지 않는다.
 - **Linux 스레드**: sysinfo가 스레드를 프로세스로 넣으므로 `thread_kind().is_some()`은 제외한다.
 - **프로세스 CPU%**는 코어당 100% 기준(top 방식). 막대는 코어 수로 나눠 그린다.
 - RTK 훅이 `vitest` 출력을 가린다. 결과가 안 보이면 `ui/.vitest/json/output.json`을 보거나 `rtk proxy npx vitest run`.

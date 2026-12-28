@@ -10,8 +10,8 @@ const MAX_INTERVAL_MS: u64 = 60_000;
 static INTERVAL_MS: AtomicU64 = AtomicU64::new(1000);
 
 #[tauri::command]
-async fn kill_process(pid: u32, force: bool) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || btop_gui_core::kill(pid, force))
+async fn kill_process(pid: u32, started_at: u64, force: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || btop_gui_core::kill(pid, started_at, force))
         .await
         .map_err(|error| error.to_string())?
 }

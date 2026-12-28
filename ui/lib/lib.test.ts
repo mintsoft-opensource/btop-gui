@@ -164,7 +164,7 @@ describe('alerts', () => {
     host: { name: 'mac', os: 'macOS', kernel: '', arch: 'arm64', uptime: 0, processCount: 0 },
     cpu: { brand: '', usage: 0, cores: [], frequencyMhz: 0, physicalCores: null, load: null, temperature: null },
     memory: { total: 100, used: 50, available: 50, free: 10, swapTotal: 0, swapUsed: 0 },
-    disks: [{ name: 'd', mount: '/', fileSystem: 'apfs', total: 100, available: 50, readRate: 0, writeRate: 0, removable: false }],
+    disks: [{ name: 'd', mount: '/', fileSystem: 'apfs', total: 100, available: 50, readRate: 0, writeRate: 0, removable: false, readOnly: false }],
     networks: [],
     temperatures: [],
     processes: [],
@@ -176,7 +176,7 @@ describe('alerts', () => {
     const alerts = detectAlerts(
       snapshot({
         memory: { total: 100, used: 95, available: 5, free: 1, swapTotal: 0, swapUsed: 0 },
-        disks: [{ name: 'd', mount: '/', fileSystem: 'apfs', total: 100, available: 10, readRate: 0, writeRate: 0, removable: false }],
+        disks: [{ name: 'd', mount: '/', fileSystem: 'apfs', total: 100, available: 10, readRate: 0, writeRate: 0, removable: false, readOnly: false }],
         battery: { percent: 15, charging: false, plugged: false, remainingSecs: null },
       }),
       busy(95),
@@ -184,6 +184,12 @@ describe('alerts', () => {
     expect(alerts.map((a) => `${a.id}:${a.level}`)).toEqual(['cpu:crit', 'memory:crit', 'disk:/:warn', 'battery:warn']);
     expect(overall(alerts)).toBe('crit');
     expect(alerts.map(metricOf)).toEqual(['cpu', 'memory', 'disk', 'battery']);
+  });
+
+  it('ignores full volumes that cannot be written to', () => {
+    const image = { name: 'Installer', mount: '/Volumes/Installer', fileSystem: 'hfs', total: 100, available: 0, readRate: 0, writeRate: 0, removable: true, readOnly: true };
+    expect(detectAlerts(snapshot({ disks: [image] }), [])).toEqual([]);
+    expect(detectAlerts(snapshot({ disks: [{ ...image, readOnly: false }] }), []).map((a) => a.level)).toEqual(['crit']);
   });
 
   it('ignores short CPU spikes and plugged-in batteries', () => {

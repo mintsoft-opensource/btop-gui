@@ -12,6 +12,7 @@ use crate::snapshot::*;
 const COMMAND_LIMIT: usize = 300;
 const COMPONENT_EVERY: u64 = 5;
 const USER_EVERY: u64 = 60;
+const START_TIME_TOLERANCE_SECS: u64 = 2;
 const CPU_SENSOR_HINTS: [&str; 7] = ["cpu", "package", "core", "tctl", "tdie", "k10temp", "soc"];
 
 pub struct Collector {
@@ -126,6 +127,7 @@ impl Collector {
                     return None;
                 }
                 let usage = disk.usage();
+                let read_only = read_only_volume(&mount, disk.is_read_only());
                 Some(DiskInfo {
                     name: disk.name().to_string_lossy().to_string(),
                     mount,
@@ -135,6 +137,7 @@ impl Collector {
                     read_rate: rate(usage.read_bytes, seconds),
                     write_rate: rate(usage.written_bytes, seconds),
                     removable: disk.is_removable(),
+                    read_only,
                 })
             })
             .collect()
@@ -216,7 +219,7 @@ impl Collector {
     }
 }
 
-pub fn kill(pid: u32, force: bool) -> Result<(), String> {
+pub fn kill(pid: u32, started_at: u64, force: bool) -> Result<(), String> {
     if pid <= 1 || pid == std::process::id() {
         return Err(format!("refusing to signal pid {pid}"));
     }
@@ -224,6 +227,9 @@ pub fn kill(pid: u32, force: bool) -> Result<(), String> {
     let mut system = System::new();
     system.refresh_processes_specifics(ProcessesToUpdate::Some(&[target]), true, ProcessRefreshKind::nothing());
     let process = system.process(target).ok_or_else(|| format!("process {pid} not found"))?;
+    if process.start_time().abs_diff(started_at) > START_TIME_TOLERANCE_SECS {
+        return Err(format!("pid {pid} now belongs to a different process"));
+    }
     let signal = if force { Signal::Kill } else { Signal::Term };
     let sent = process.kill_with(signal).unwrap_or_else(|| process.kill());
     if sent {
@@ -265,6 +271,10 @@ fn visible_disk(mount: &str, file_system: &str) -> bool {
     const HIDDEN_FS: [&str; 6] = ["squashfs", "overlay", "tmpfs", "devtmpfs", "autofs", "nullfs"];
     const HIDDEN_PREFIX: [&str; 5] = ["/System/Volumes/", "/private/var/vm", "/snap/", "/var/lib/docker/", "/run/"];
     !HIDDEN_FS.contains(&file_system.to_ascii_lowercase().as_str()) && !HIDDEN_PREFIX.iter().any(|prefix| mount.starts_with(prefix))
+}
+
+fn read_only_volume(mount: &str, read_only: bool) -> bool {
+    read_only && mount != "/"
 }
 
 fn cpu_temperature<'a>(sensors: impl Iterator<Item = &'a Temperature>) -> Option<f32> {
@@ -334,7 +344,33 @@ mod tests {
 
     #[test]
     fn refuses_to_kill_init_or_itself() {
-        assert!(kill(1, false).is_err());
-        assert!(kill(std::process::id(), true).is_err());
+        assert!(kill(1, 0, false).is_err());
+        assert!(kill(std::process::id(), 0, true).is_err());
+    }
+
+    #[test]
+    fn treats_the_root_volume_as_writable() {
+        assert!(read_only_volume("/Volumes/Installer", true));
+        assert!(!read_only_volume("/Volumes/Backup", false));
+        assert!(!read_only_volume("/", true));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn signals_only_the_process_that_was_selected() {
+        let mut child = std::process::Command::new("sleep").arg("30").spawn().unwrap();
+        let pid = child.id();
+        let started_at = unix_millis() / 1000;
+
+        let stale = kill(pid, started_at - 3600, true);
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let survived = child.try_wait().unwrap().is_none();
+        let current = kill(pid, started_at, true);
+        child.kill().ok();
+        child.wait().unwrap();
+
+        assert!(stale.is_err());
+        assert!(survived);
+        assert_eq!(current, Ok(()));
     }
 }

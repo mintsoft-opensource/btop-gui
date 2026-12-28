@@ -57,10 +57,10 @@ export class LocalLink {
     await invoke('set_interval', { ms });
   }
 
-  async kill(pid: number, force: boolean): Promise<KillResult> {
+  async kill(pid: number, startedAt: number, force: boolean): Promise<KillResult> {
     const { invoke } = await import('@tauri-apps/api/core');
     try {
-      await invoke('kill_process', { pid, force });
+      await invoke('kill_process', { pid, startedAt, force });
       return { ok: true, message: force ? 'SIGKILL sent' : 'SIGTERM sent' };
     } catch (error) {
       return { ok: false, message: String(error) };

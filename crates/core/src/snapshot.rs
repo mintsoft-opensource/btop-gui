@@ -62,6 +62,8 @@ pub struct DiskInfo {
     pub read_rate: u64,
     pub write_rate: u64,
     pub removable: bool,
+    #[serde(default)]
+    pub read_only: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
