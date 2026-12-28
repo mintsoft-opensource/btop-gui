@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { bits, bytes, duration, hostLabel, ratio, span, temperature } from './format';
 import { isPhysicalInterface, pushSample, sampleSpanSeconds, sumTrends, trackProcesses, type Sample } from './history';
 import { shortcutKey } from './keys';
+import { COLUMNS, PRESETS, WIDGET_IDS, addWidget, compact, defaultLayout, moveItem, nudge, resizeItem, sanitizeLayout, type LayoutItem, type WidgetId } from './layout';
 import { appName, arrange } from './processes';
 import { DEFAULT_SETTINGS, sanitize } from './settings';
 import { detectAlerts, diffAlerts, metricOf, overall } from './alerts';
@@ -143,7 +144,7 @@ describe('settings', () => {
     expect(sanitize(null)).toEqual(DEFAULT_SETTINGS);
     expect(sanitize({ theme: 'neon', intervalMs: 3, scanlines: 'yes' })).toEqual(DEFAULT_SETTINGS);
     expect(sanitize({ theme: 'amber', appearance: 'light', intervalMs: 500, tempUnit: 'F', historyLength: 300, scanlines: false })).toEqual({
-      theme: 'amber', appearance: 'light', intervalMs: 500, tempUnit: 'F', historyLength: 300, scanlines: false,
+      theme: 'amber', appearance: 'light', intervalMs: 500, tempUnit: 'F', historyLength: 300, scanlines: false, layout: null,
     });
     expect(sanitize({ appearance: 'sepia' }).appearance).toBe('system');
   });
@@ -219,5 +220,71 @@ describe('alerts', () => {
       logged.push(...step.events.map((e) => `${e.at}:${e.level}`));
     }
     expect(logged).toEqual(['7:ok']);
+  });
+});
+
+describe('layout', () => {
+  const at = (id: WidgetId, x: number, y: number, w: number, h: number): LayoutItem => ({ id, x, y, w, h });
+  const pos = (layout: LayoutItem[]) => Object.fromEntries(layout.map((i) => [i.id, [i.x, i.y, i.w, i.h]]));
+  const overlapping = (layout: LayoutItem[]) =>
+    layout.some((a, i) => layout.slice(i + 1).some((b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h));
+  const stack = [at('cpu', 0, 0, 6, 4), at('events', 0, 4, 6, 3), at('memory', 6, 0, 6, 4)];
+
+  it('fills one screen by default, with or without GPU and battery', () => {
+    const all = defaultLayout(WIDGET_IDS);
+    expect(pos(all)).toMatchObject({ cpu: [0, 0, 3, 4], battery: [3, 8, 3, 4], events: [6, 0, 6, 3], processes: [6, 3, 6, 9] });
+    for (const missing of [[], ['gpu'], ['gpu', 'battery']]) {
+      const layout = defaultLayout(WIDGET_IDS.filter((id) => !missing.includes(id)));
+      expect(overlapping(layout)).toBe(false);
+      expect(layout.reduce((sum, i) => sum + i.w * i.h, 0)).toBe(COLUMNS * 12);
+    }
+  });
+
+  it('keeps every preset free of overlaps', () => {
+    for (const preset of PRESETS) expect(overlapping(preset.build(WIDGET_IDS)), preset.id).toBe(false);
+  });
+
+  it('closes vertical gaps and separates overlaps', () => {
+    expect(pos(compact([at('cpu', 0, 5, 6, 4), at('events', 0, 6, 6, 3)]))).toEqual({ cpu: [0, 0, 6, 4], events: [0, 4, 6, 3] });
+  });
+
+  it('swaps widgets of the same size', () => {
+    expect(pos(moveItem(stack, 'cpu', 5, 1))).toEqual({ cpu: [6, 0, 6, 4], memory: [0, 0, 6, 4], events: [0, 4, 6, 3] });
+  });
+
+  it('moves a widget past a different-sized neighbour', () => {
+    expect(pos(moveItem(stack, 'cpu', 0, 1))).toEqual(pos(stack));
+    expect(pos(moveItem(stack, 'cpu', 0, 2))).toMatchObject({ events: [0, 0, 6, 3], cpu: [0, 3, 6, 4] });
+  });
+
+  it('keeps moved widgets inside the grid', () => {
+    expect(pos(moveItem([at('cpu', 0, 0, 6, 4)], 'cpu', 40, -3))).toEqual({ cpu: [6, 0, 6, 4] });
+  });
+
+  it('resizes within limits and pushes neighbours away', () => {
+    const wide = resizeItem(stack, 'cpu', 8, 4);
+    expect(pos(wide)).toMatchObject({ cpu: [0, 0, 8, 4], memory: [6, 4, 6, 4] });
+    expect(overlapping(wide)).toBe(false);
+    expect(pos(resizeItem(stack, 'cpu', 0, 0)).cpu).toEqual([0, 0, 2, 3]);
+    expect(pos(resizeItem(stack, 'memory', 99, 4)).memory).toEqual([6, 0, 6, 4]);
+  });
+
+  it('nudges by keyboard until the widget actually moves', () => {
+    expect(pos(nudge(stack, 'cpu', 0, 1))).toMatchObject({ events: [0, 0, 6, 3], cpu: [0, 3, 6, 4] });
+    expect(nudge(stack, 'cpu', 0, -1)).toBe(stack);
+  });
+
+  it('adds widgets to the first free slot, once', () => {
+    const added = addWidget([at('cpu', 0, 0, 6, 4)], 'cores');
+    expect(pos(added).cores.slice(0, 2)).toEqual([6, 0]);
+    expect(addWidget(added, 'cores')).toBe(added);
+    expect(overlapping(addWidget(stack, 'processes'))).toBe(false);
+  });
+
+  it('accepts only valid stored layouts', () => {
+    expect(sanitizeLayout(undefined)).toBeNull();
+    expect(sanitizeLayout('x')).toBeNull();
+    expect(sanitizeLayout([])).toEqual([]);
+    expect(sanitizeLayout([at('cpu', 11, -2, 6, 1), at('cpu', 0, 0, 3, 3), { id: 'nope', x: 0, y: 0, w: 3, h: 3 }, { id: 'gpu', x: 'a' }, null])).toEqual([at('cpu', 6, 0, 6, 3)]);
   });
 });

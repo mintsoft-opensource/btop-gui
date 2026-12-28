@@ -61,6 +61,11 @@ export function SettingsDialog({ settings, onChange, onClose }: Props) {
         <Row label="REFRESH">
           <Choice value={settings.intervalMs} options={INTERVALS} label={(ms) => (ms < 1000 ? `${ms}ms` : `${ms / 1000}s`)} onPick={(intervalMs) => onChange({ intervalMs })} />
         </Row>
+        <Row label="LAYOUT">
+          <div>
+            <button type="button" className={button()} disabled={settings.layout === null} onClick={() => onChange({ layout: null })}>RESET TO DEFAULT</button>
+          </div>
+        </Row>
       </div>
       <div className="mt-1.5 flex justify-end gap-2">
         <button className={button('on')} onClick={onClose}>DONE</button>

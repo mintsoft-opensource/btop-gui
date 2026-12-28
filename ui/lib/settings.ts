@@ -1,4 +1,5 @@
 import type { TempUnit } from './format';
+import { sanitizeLayout, type LayoutItem } from './layout';
 
 export type Theme = 'phosphor' | 'amber' | 'matrix';
 export type Appearance = 'system' | 'light' | 'dark';
@@ -10,6 +11,7 @@ export interface Settings {
   theme: Theme;
   appearance: Appearance;
   scanlines: boolean;
+  layout: LayoutItem[] | null;
 }
 
 export const THEMES: Theme[] = ['phosphor', 'amber', 'matrix'];
@@ -26,6 +28,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'phosphor',
   appearance: 'system',
   scanlines: true,
+  layout: null,
 };
 
 export function sanitize(input: unknown): Settings {
@@ -38,6 +41,7 @@ export function sanitize(input: unknown): Settings {
     theme: pick(raw.theme, THEMES, DEFAULT_SETTINGS.theme),
     appearance: pick(raw.appearance, APPEARANCES, DEFAULT_SETTINGS.appearance),
     scanlines: typeof raw.scanlines === 'boolean' ? raw.scanlines : DEFAULT_SETTINGS.scanlines,
+    layout: sanitizeLayout(raw.layout),
   };
 }
 
