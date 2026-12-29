@@ -21,11 +21,11 @@ Cross-platform GUI system monitor inspired by [btop](https://github.com/aristocr
 
 ## Features
 
-- **Everything on one screen**: CPU, memory, GPU, disk, network and battery, each with a live chart and a NORMAL / WARNING / CRITICAL badge that says why. Click a tile for details.
+- **Everything on one screen**: CPU, memory, GPU, disk, network and battery, each with a live chart (disk and network charts show their scale) and a NORMAL / WARNING / CRITICAL badge that says why. Click a tile for details.
 - **Your layout**: drag panels to move them, resize them from the corner, and add or remove any of 15 panels.
-- **Processes that make sense**: helper processes are grouped under their app, so 60 `Google Chrome Helper` rows become one. Flat list and tree views, search, sorting and a CPU trend on every row.
+- **Processes that make sense**: helper processes are grouped under their app, so 60 `Google Chrome Helper` rows become one. Flat list and tree views, search, sorting and a CPU trend on every row. The view and sort order are remembered.
 - **Safe process control**: terminate or force kill. If the process has already exited and its PID now belongs to another one, the request is refused.
-- **Event log**: records when CPU or GPU load, temperature, memory, swap, disk space or battery crosses a threshold and when it recovers, without flapping.
+- **Event log**: records when CPU or GPU load, temperature, memory, swap, disk space or battery crosses a threshold and when it recovers, without flapping. Set your own warning and critical levels, or turn any of them off, under **Settings → Alerts**.
 - **Looks**: light and dark mode, three themes (Phosphor, Amber, Matrix), optional scanlines, °C / °F, adjustable refresh rate and graph length.
 - **Local only**: metrics are read on your machine and stay there.
 

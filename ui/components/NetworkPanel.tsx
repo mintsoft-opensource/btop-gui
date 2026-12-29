@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { bits } from '@/lib/format';
 import { Graph } from './Graph';
+import { NETWORK_SCALE } from './metrics';
 import type { PanelProps } from './PanelProps';
 import { FocusPanel } from './ui';
 import { InterfaceTable } from './Widgets';
@@ -22,7 +23,7 @@ export function NetworkPanel({ snapshot, history, capacity, spanSeconds }: Panel
     </>
   );
   return (
-    <FocusPanel title="NETWORK" meta={meta} chart={<Graph series={series} capacity={capacity} spanSeconds={spanSeconds} mirrored />}>
+    <FocusPanel title="NETWORK" meta={meta} chart={<Graph series={series} scale={NETWORK_SCALE} capacity={capacity} spanSeconds={spanSeconds} mirrored />}>
       <InterfaceTable networks={snapshot.networks} limit={MAX_INTERFACES} />
     </FocusPanel>
   );

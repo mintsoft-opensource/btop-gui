@@ -1,3 +1,4 @@
+import type { Thresholds } from '@/lib/alerts';
 import type { TempUnit } from '@/lib/format';
 import type { Sample } from '@/lib/history';
 import type { Snapshot } from '@/lib/types';
@@ -8,4 +9,5 @@ export interface PanelProps {
   capacity: number;
   spanSeconds: number | null;
   tempUnit: TempUnit;
+  thresholds: Thresholds;
 }

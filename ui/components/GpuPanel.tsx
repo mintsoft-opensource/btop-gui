@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
+import { limits } from '@/lib/alerts';
 import { bytes, level, percent, ratio, temperature } from '@/lib/format';
 import { Graph } from './Graph';
 import { Meter } from './Meter';
 import type { PanelProps } from './PanelProps';
 import { FocusPanel, SideTitle, TONE_TEXT, cx } from './ui';
 
-export function GpuPanel({ snapshot, history, capacity, spanSeconds, tempUnit }: PanelProps) {
+export function GpuPanel({ snapshot, history, capacity, spanSeconds, tempUnit, thresholds }: PanelProps) {
   const gpus = snapshot.gpus ?? [];
   const series = useMemo(() => [{ values: history.map((s) => s.gpu), color: '--amber' }], [history]);
   return (
@@ -13,7 +14,7 @@ export function GpuPanel({ snapshot, history, capacity, spanSeconds, tempUnit }:
       {gpus.map((gpu, index) => (
         <div key={`${gpu.name}-${index}`} className="mt-2.5 first:mt-0">
           {gpus.length > 1 && <SideTitle>{gpu.name}</SideTitle>}
-          <Meter label="LOAD" value={gpu.usage} detail={percent(gpu.usage)} />
+          <Meter label="LOAD" value={gpu.usage} detail={percent(gpu.usage)} {...limits(thresholds.gpu)} />
           {gpu.memoryUsed !== null && (
             <Meter
               label="VRAM"

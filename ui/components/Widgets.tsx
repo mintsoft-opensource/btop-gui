@@ -1,4 +1,5 @@
 import { useMemo, type ReactNode } from 'react';
+import { limits, type Threshold } from '@/lib/alerts';
 import { bits, bytes, duration, level, percent, ratio, temperature } from '@/lib/format';
 import { isPhysicalInterface } from '@/lib/history';
 import { groupApps } from '@/lib/processes';
@@ -25,7 +26,7 @@ export function CoreBars({ cores, columns }: { cores: number[]; columns: string 
   );
 }
 
-export function VolumeMeters({ disks, wide }: { disks: Snapshot['disks']; wide?: boolean }) {
+export function VolumeMeters({ disks, limit, wide }: { disks: Snapshot['disks']; limit: Threshold; wide?: boolean }) {
   return disks.map((disk) => (
     <Meter
       key={disk.mount}
@@ -33,8 +34,7 @@ export function VolumeMeters({ disks, wide }: { disks: Snapshot['disks']; wide?:
       label={disk.mount}
       value={ratio(disk.total - disk.available, disk.total)}
       detail={disk.readOnly ? `read-only / ${bytes(disk.total)}` : `${bytes(disk.available)} free / ${bytes(disk.total)}`}
-      warn={disk.readOnly ? Infinity : 85}
-      crit={disk.readOnly ? Infinity : 95}
+      {...limits(disk.readOnly ? { warn: null, crit: null } : limit)}
     />
   ));
 }
@@ -82,10 +82,10 @@ export function CoresWidget({ snapshot }: PanelProps) {
   );
 }
 
-export function VolumesWidget({ snapshot }: PanelProps) {
+export function VolumesWidget({ snapshot, thresholds }: PanelProps) {
   return (
     <ListPanel title="VOLUMES" meta={`${snapshot.disks.length} mounted`}>
-      <VolumeMeters disks={snapshot.disks} wide />
+      <VolumeMeters disks={snapshot.disks} limit={thresholds.disk} wide />
     </ListPanel>
   );
 }
@@ -98,13 +98,13 @@ export function InterfacesWidget({ snapshot }: PanelProps) {
   );
 }
 
-export function SensorsWidget({ snapshot, tempUnit }: PanelProps) {
+export function SensorsWidget({ snapshot, tempUnit, thresholds }: PanelProps) {
   const sensors = [...snapshot.temperatures].sort((a, b) => b.celsius - a.celsius);
   return (
     <ListPanel title="SENSORS" meta={`${sensors.length} found`}>
       {sensors.length === 0 && <p className="text-muted">No temperature sensors reported.</p>}
       {sensors.map((sensor, index) => (
-        <Meter key={`${sensor.label}-${index}`} wide label={sensor.label} value={sensor.celsius} detail={temperature(sensor.celsius, tempUnit)} warn={80} crit={90} />
+        <Meter key={`${sensor.label}-${index}`} wide label={sensor.label} value={sensor.celsius} detail={temperature(sensor.celsius, tempUnit)} {...limits(thresholds.temp)} />
       ))}
     </ListPanel>
   );

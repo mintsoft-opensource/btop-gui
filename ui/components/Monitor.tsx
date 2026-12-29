@@ -104,9 +104,6 @@ export function Monitor() {
   const [stalled, setStalled] = useState(false);
   const [macChrome, setMacChrome] = useState(false);
   const [detail, setDetail] = useState<Metric | null>(null);
-  const [mode, setMode] = useState<ViewMode>('apps');
-  const [sort, setSort] = useState<SortKey>('cpu');
-  const [reverse, setReverse] = useState(false);
   const [filter, setFilter] = useState('');
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
@@ -114,6 +111,7 @@ export function Monitor() {
   const [toast, setToast] = useState<{ ok: boolean; message: string } | null>(null);
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [events, setEvents] = useState<AlertEvent[]>([]);
+  const loggedAt = useRef<number | null>(null);
   const activeAlerts = useRef<ReadonlyMap<string, TrackedAlert>>(new Map());
   const filterRef = useRef<HTMLInputElement>(null);
 
@@ -128,6 +126,7 @@ export function Monitor() {
   }, []);
 
   const settings = useSyncExternalStore(subscribeSettings, getSettings, getServerSettings);
+  const { mode, sort, reverse } = settings.processView;
   const systemDark = useSyncExternalStore(subscribeScheme, () => window.matchMedia(DARK_QUERY).matches, () => true);
   const colorMode = settings.appearance === 'system' ? (systemDark ? 'dark' : 'light') : settings.appearance;
 
@@ -147,12 +146,14 @@ export function Monitor() {
 
   useEffect(() => {
     if (!snapshot || !state) return;
-    const current = detectAlerts(snapshot, state.history, { tempUnit: settings.tempUnit, active: activeAlerts.current });
+    const current = detectAlerts(snapshot, state.history, { thresholds: settings.thresholds, tempUnit: settings.tempUnit, active: activeAlerts.current });
+    setAlerts(current);
+    if (loggedAt.current === snapshot.at) return;
+    loggedAt.current = snapshot.at;
     const { active, events: fresh } = diffAlerts(activeAlerts.current, current, snapshot.at);
     activeAlerts.current = active;
-    setAlerts(current);
     if (fresh.length) setEvents((log) => [...[...fresh].reverse(), ...log].slice(0, MAX_EVENTS));
-  }, [snapshot, state, settings.tempUnit]);
+  }, [snapshot, state, settings.tempUnit, settings.thresholds]);
 
   const sampledAt = snapshot?.at;
   useEffect(() => {
@@ -215,17 +216,14 @@ export function Monitor() {
 
   const changeSort = useCallback(
     (key: SortKey) => {
-      if (key === sort) setReverse((value) => !value);
-      else {
-        setSort(key);
-        setReverse(false);
-      }
+      const { processView } = getSettings();
+      updateSettings({ processView: { ...processView, sort: key, reverse: key === processView.sort && !processView.reverse } });
     },
-    [sort],
+    [],
   );
 
   const changeMode = useCallback((next: ViewMode) => {
-    setMode(next);
+    updateSettings({ processView: { ...getSettings().processView, mode: next } });
     setSelected(null);
   }, []);
 
@@ -337,6 +335,7 @@ export function Monitor() {
           capacity: settings.historyLength,
           spanSeconds: sampleSpanSeconds(state.history.slice(-settings.historyLength), settings.historyLength),
           tempUnit: settings.tempUnit,
+          thresholds: settings.thresholds,
         }
       : null;
   const renderWidget = (id: WidgetId) => {
@@ -454,7 +453,7 @@ export function Monitor() {
 
       {snapshot && state && panel && (
         <main inert={modal} className="relative z-2 flex min-h-0 flex-1 flex-col gap-3 px-[18px] py-3 max-[900px]:px-4">
-          <StatusStrip snapshot={snapshot} alerts={alerts} tempUnit={settings.tempUnit} />
+          <StatusStrip snapshot={snapshot} alerts={alerts} tempUnit={settings.tempUnit} tempLimit={settings.thresholds.temp} />
           {editing && <LayoutToolbar layout={layout} available={available} customized={settings.layout !== null} onUndo={undo.length > 0 ? undoLayout : null} onChange={changeLayout} onDone={() => setEditing(false)} />}
           <LayoutGrid layout={layout} editing={editing} onChange={changeLayout} render={renderWidget} />
         </main>

@@ -20,9 +20,10 @@ btop에서 영감을 받은 크로스플랫폼(macOS·Windows·Linux) GUI 시스
 
 ### UI
 - `components/Monitor.tsx`: 상태 바(`StatusStrip`) + 편집 가능한 12칸 그리드(`LayoutGrid`). 타일 클릭/`1`–`6` → 상세 팝업(`CpuPanel` 등)
-- `lib/alerts.ts`: 임계치 판정(`detectAlerts`)과 이벤트 로그(`diffAlerts`, 경고↔위험 흔들림·짧은 복귀는 기록 안 함)
+- `lib/alerts.ts`: 임계치 정의·기본값(`THRESHOLDS`, `null`은 끔, 온도는 °C, 배터리는 남은 %)·판정(`detectAlerts`)과 이벤트 로그(`diffAlerts`, 경고↔위험 흔들림·짧은 복귀는 기록 안 함)
 - `lib/processes.ts`: APPS(`.app` 번들 기준 그룹)·LIST·TREE(서브트리 합계로 정렬)
 - `lib/layout.ts`: 위젯 목록(`WIDGETS`)·프리셋·이동/크기 조절/정리(순수 함수). `settings.layout`이 `null`이면 `defaultLayout()`이 GPU·배터리 유무에 맞춰 화면을 채운다. 위젯 추가 = `WIDGETS` 항목 + `Monitor.tsx` `renderWidget` 분기 (목록형은 `components/Widgets.tsx`)
+- 사용자 임계치는 `settings.thresholds`. 패널의 막대·온도 색도 `limits(thresholds.…)`를 쓴다. 숫자를 따로 적지 않는다
 - 색은 `globals.css`의 CSS 변수 → `@theme inline`으로 Tailwind 색(`text-phosphor`, `bg-panel` …). 테마(`data-theme`)·라이트/다크(`data-mode`)는 변수만 바꾼다
 - 공용 UI 조각은 `components/ui.tsx`(`Panel`, `FocusPanel`, `Bar`, `button()`, `Dialog`)
 
@@ -33,7 +34,7 @@ npm ci && npm --prefix ui ci
 cargo test --workspace                   # Rust 14개 (collector 9, hardware 5), Windows 전용 1개 별도
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check                  # rustfmt.toml: max_width = 140
-npm --prefix ui run typecheck && npm --prefix ui test   # vitest 38개
+npm --prefix ui run typecheck && npm --prefix ui test   # vitest 46개
 npm run dev                              # 앱 개발 모드 (Next dev :3456 + Tauri)
 npx tauri build --bundles app            # macOS .app만 빠르게
 ```
@@ -66,7 +67,7 @@ npx tauri build --bundles app            # macOS .app만 빠르게
 - RTK 훅이 `vitest` 출력을 가린다. 결과가 안 보이면 `ui/.vitest/json/output.json`을 보거나 `rtk proxy npx vitest run`.
 - 앱 창 스크린샷: `screencapture -l <windowId>`. 창 ID는 CGWindowList로 찾는다 (작은 숨은 창들이 같이 잡히니 860px 높이 창을 고른다).
 
-- **`gap-3`은 9px**이다(루트 글꼴이 12px). `LayoutGrid`의 `GAP`·`gap-[9px]`·`99px`(간격 11개)는 같이 바꾼다.
+- **`gap-3`은 9px**이다(루트 글꼴이 12px). `lib/layout.ts`의 `GAP`, `LayoutGrid`의 `gap-[9px]`·`99px`(간격 11개)는 같이 바꾼다. 최소 행 높이 `MIN_ROW`와 `max(26px,…)`도 같다.
 - README 영상(`assets/demo.*`)은 `ui/out`에 `__TAURI_INTERNALS__`를 가짜로 넣고 가상 데이터로 녹화했다. 실제 화면을 녹화해 올리지 않는다.
 
 ## 릴리스

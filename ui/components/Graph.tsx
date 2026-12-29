@@ -9,9 +9,16 @@ export interface Series {
   invert?: boolean;
 }
 
+export interface Scale {
+  floor: number;
+  nice: (value: number) => number;
+  label: (value: number) => string;
+}
+
 interface Props {
   series: Series[];
   max?: number;
+  scale?: Scale;
   capacity: number;
   height?: number;
   mirrored?: boolean;
@@ -20,12 +27,13 @@ interface Props {
 }
 
 const MIN_POINTS = 30;
+const LABEL_HEIGHT = 12;
 
 function token(element: Element, name: string, fallback: string): string {
   return getComputedStyle(element).getPropertyValue(name).trim() || fallback;
 }
 
-export function Graph({ series, max, capacity, height, mirrored = false, spanSeconds, className = 'min-h-[60px] max-[900px]:min-h-[140px]' }: Props) {
+export function Graph({ series, max, scale, capacity, height, mirrored = false, spanSeconds, className = 'min-h-[60px] max-[900px]:min-h-[140px]' }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const redraw = useRef(() => {});
 
@@ -44,11 +52,12 @@ export function Graph({ series, max, capacity, height, mirrored = false, spanSec
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
       context.clearRect(0, 0, width, tall);
 
+      const top = scale && tall >= 40 ? LABEL_HEIGHT : 0;
       const grid = token(element, '--grid', 'rgba(77,184,255,0.07)');
       context.strokeStyle = grid;
       context.lineWidth = 1;
       for (let i = 1; i < 4; i++) {
-        const y = Math.round((tall * i) / 4) + 0.5;
+        const y = Math.round(top + ((tall - top) * i) / 4) + 0.5;
         context.beginPath();
         context.moveTo(0, y);
         context.lineTo(width, y);
@@ -58,9 +67,10 @@ export function Graph({ series, max, capacity, height, mirrored = false, spanSec
       const visible = series.map((s) => ({ ...s, values: s.values.slice(-capacity), color: s.color.startsWith('--') ? token(element, s.color, '#4db8ff') : s.color }));
       const filled = Math.max(0, ...visible.map((s) => s.values.length));
       const points = Math.min(capacity, Math.max(filled, MIN_POINTS));
-      const peak = max ?? Math.max(1, ...visible.flatMap((s) => s.values)) * 1.15;
-      const baseline = mirrored ? tall / 2 : tall;
-      const reach = mirrored ? tall / 2 - 2 : tall - 2;
+      const highest = Math.max(1, ...visible.flatMap((s) => s.values));
+      const peak = max ?? (scale ? scale.nice(Math.max(scale.floor, highest)) : highest * 1.15);
+      const baseline = mirrored ? (tall + top) / 2 : tall;
+      const reach = (mirrored ? (tall - top) / 2 : tall - top) - 2;
       const step = width / Math.max(1, points - 1);
       const glow = Number(token(element, '--chart-glow', '6')) || 0;
 
@@ -108,9 +118,14 @@ export function Graph({ series, max, capacity, height, mirrored = false, spanSec
       }
 
       const shown = spanSeconds ? (spanSeconds * (points - 1)) / Math.max(1, capacity - 1) : 0;
+      context.font = '9px "IBM Plex Mono", ui-monospace, monospace';
+      context.fillStyle = token(element, '--muted', '#5d7a96');
+      if (scale && top) {
+        context.textBaseline = 'top';
+        context.textAlign = 'left';
+        context.fillText(scale.label(peak), 3, 1);
+      }
       if (shown && tall >= 40) {
-        context.font = '9px "IBM Plex Mono", ui-monospace, monospace';
-        context.fillStyle = token(element, '--muted', '#5d7a96');
         context.textBaseline = 'bottom';
         context.textAlign = 'left';
         context.fillText(`-${span(shown)}`, 3, tall - 2);
@@ -121,7 +136,7 @@ export function Graph({ series, max, capacity, height, mirrored = false, spanSec
 
     redraw.current = draw;
     draw();
-  }, [series, max, capacity, height, mirrored, spanSeconds]);
+  }, [series, max, scale, capacity, height, mirrored, spanSeconds]);
 
   useEffect(() => {
     if (!canvas.current) return;

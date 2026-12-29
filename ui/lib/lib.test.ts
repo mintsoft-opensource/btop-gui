@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { bits, bytes, clockTime, duration, hostLabel, ratio, span, temperature } from './format';
+import { bits, bytes, clockTime, duration, hostLabel, niceCeil, ratio, span, temperature } from './format';
 import { isPhysicalInterface, isStalled, pushSample, sampleSpanSeconds, sumTrends, trackProcesses, type Sample } from './history';
 import { shortcutKey } from './keys';
-import { COLUMNS, PRESETS, WIDGET_IDS, addWidget, compact, defaultLayout, moveItem, nudge, resizeItem, sanitizeLayout, type LayoutItem, type WidgetId } from './layout';
+import { COLUMNS, PRESETS, WIDGET_IDS, addWidget, compact, defaultLayout, moveItem, nudge, resizeItem, rowHeight, sanitizeLayout, type LayoutItem, type WidgetId } from './layout';
 import { appName, arrange } from './processes';
 import { DEFAULT_SETTINGS, sanitize } from './settings';
-import { detectAlerts, diffAlerts, metricOf, overall } from './alerts';
+import { DEFAULT_THRESHOLDS, detectAlerts, diffAlerts, formatThreshold, metricOf, overall, parseThreshold, sanitizeThresholds, thresholdError } from './alerts';
 import type { ProcessInfo, Snapshot } from './types';
 
 const proc = (pid: number, parent: number | null, name: string, cpu = 0, memory = 0, command = `/usr/bin/${name}`): ProcessInfo => ({
@@ -31,6 +31,15 @@ describe('format', () => {
   it('dates past start times in local time', () => {
     expect(clockTime(new Date(2020, 0, 5, 1, 30).getTime() / 1000)).toBe('2020-01-05 01:30');
     expect(clockTime(new Date(2020, 0, 5, 23, 30).getTime() / 1000)).toBe('2020-01-05 23:30');
+  });
+
+  it('rounds chart scales up to 1, 2 or 5 steps in the given base', () => {
+    expect(niceCeil(0, 1024)).toBe(1);
+    expect(niceCeil(1, 1024)).toBe(1);
+    expect(niceCeil(3 * 1024, 1024)).toBe(5 * 1024);
+    expect(niceCeil(100 * 1024, 1024)).toBe(100 * 1024);
+    expect(niceCeil(600 * 1024, 1024)).toBe(1024 ** 2);
+    expect(niceCeil(1.2e6, 1000)).toBe(2e6);
   });
 
   it('converts temperatures, spans and host names', () => {
@@ -158,8 +167,25 @@ describe('settings', () => {
     expect(sanitize({ theme: 'neon', intervalMs: 3, scanlines: 'yes' })).toEqual(DEFAULT_SETTINGS);
     expect(sanitize({ theme: 'amber', appearance: 'light', intervalMs: 500, tempUnit: 'F', historyLength: 300, scanlines: false })).toEqual({
       theme: 'amber', appearance: 'light', intervalMs: 500, tempUnit: 'F', historyLength: 300, scanlines: false, layout: null,
+      thresholds: DEFAULT_THRESHOLDS, processView: { mode: 'apps', sort: 'cpu', reverse: false },
     });
     expect(sanitize({ appearance: 'sepia' }).appearance).toBe('system');
+  });
+
+  it('remembers the process view and drops unknown values', () => {
+    const view = { mode: 'tree', sort: 'io', reverse: true };
+    expect(sanitize({ processView: view }).processView).toEqual(view);
+    expect(sanitize({ processView: { mode: 'grid', sort: 'memory', reverse: 'yes' } }).processView).toEqual({ mode: 'apps', sort: 'memory', reverse: false });
+    expect(sanitize({ processView: null }).processView).toEqual(DEFAULT_SETTINGS.processView);
+  });
+
+  it('keeps valid alert thresholds and resets each malformed one', () => {
+    const saved = JSON.parse(JSON.stringify({ cpu: { warn: 50, crit: 60 }, gpu: { warn: null, crit: null }, memory: { warn: 95, crit: 90 }, disk: { warn: 0, crit: 101 }, temp: { warn: '80', crit: 90 }, battery: { warn: 40, crit: 5 } }));
+    expect(sanitize({ thresholds: saved }).thresholds).toEqual({
+      ...DEFAULT_THRESHOLDS, cpu: { warn: 50, crit: 60 }, gpu: { warn: null, crit: null }, battery: { warn: 40, crit: 5 },
+    });
+    expect(sanitizeThresholds('x')).toEqual(DEFAULT_THRESHOLDS);
+    expect(sanitizeThresholds({ battery: { warn: 5, crit: 40 } }).battery).toEqual(DEFAULT_THRESHOLDS.battery);
   });
 });
 
@@ -200,6 +226,41 @@ describe('alerts', () => {
     expect(alerts.map((a) => `${a.id}:${a.level}`)).toEqual(['cpu:crit', 'memory:crit', 'disk:/:warn', 'battery:warn']);
     expect(overall(alerts)).toBe('crit');
     expect(alerts.map(metricOf)).toEqual(['cpu', 'memory', 'disk', 'battery']);
+  });
+
+  it('uses custom thresholds and skips the ones turned off', () => {
+    const full = snapshot({ memory: { total: 100, used: 88, available: 12, free: 1, swapTotal: 0, swapUsed: 0 }, battery: { percent: 35, charging: false, plugged: false, remainingSecs: null } });
+    const levels = (patch: Partial<typeof DEFAULT_THRESHOLDS>) => detectAlerts(full, busy(60), { thresholds: { ...DEFAULT_THRESHOLDS, ...patch } }).map((a) => `${a.id}:${a.level}`);
+    expect(levels({})).toEqual(['memory:warn']);
+    expect(levels({ cpu: { warn: 50, crit: 60 }, memory: { warn: null, crit: null } })).toEqual(['cpu:crit']);
+    expect(levels({ memory: { warn: null, crit: 88 } })).toEqual(['memory:crit']);
+    expect(levels({ memory: { warn: 89, crit: null }, battery: { warn: 40, crit: 10 } })).toEqual(['battery:warn']);
+  });
+
+  it('holds a critical-only alert through small dips', () => {
+    const thresholds = { ...DEFAULT_THRESHOLDS, cpu: { warn: null, crit: 90 } };
+    expect(detectAlerts(snapshot(), busy(88), { thresholds })).toEqual([]);
+    expect(detectAlerts(snapshot(), busy(88), { thresholds, active: new Set(['cpu']) }).map((a) => a.level)).toEqual(['crit']);
+  });
+
+  it('reads threshold fields in the shown unit', () => {
+    expect(parseThreshold('cpu', ' 75 ', 'C')).toBe(75);
+    expect(parseThreshold('cpu', '', 'C')).toBeNull();
+    expect(parseThreshold('cpu', '7x', 'C')).toBeNaN();
+    expect(parseThreshold('cpu', '75', 'F')).toBe(75);
+    expect(parseThreshold('temp', '176', 'F')).toBeCloseTo(80);
+    expect(formatThreshold('temp', parseThreshold('temp', '175', 'F'), 'F')).toBe('175');
+    expect(formatThreshold('temp', 80, 'C')).toBe('80');
+    expect(formatThreshold('gpu', null, 'C')).toBe('');
+  });
+
+  it('explains why a threshold is invalid', () => {
+    expect(thresholdError('cpu', { warn: 75, crit: 90 })).toBeNull();
+    expect(thresholdError('cpu', { warn: null, crit: null })).toBeNull();
+    expect(thresholdError('cpu', { warn: 90, crit: 90 })).toMatch(/below/);
+    expect(thresholdError('battery', { warn: 10, crit: 20 })).toMatch(/above/);
+    expect(thresholdError('temp', { warn: 20, crit: 90 }, 'F')).toMatch(/104.*248/);
+    expect(thresholdError('cpu', { warn: NaN, crit: 90 })).toMatch(/1.*100/);
   });
 
   it('ignores full volumes that cannot be written to', () => {
@@ -322,5 +383,13 @@ describe('layout', () => {
     expect(sanitizeLayout('x')).toBeNull();
     expect(sanitizeLayout([])).toEqual([]);
     expect(sanitizeLayout([at('cpu', 11, -2, 6, 1), at('cpu', 0, 0, 3, 3), { id: 'nope', x: 0, y: 0, w: 3, h: 3 }, { id: 'gpu', x: 'a' }, null])).toEqual([at('cpu', 6, 0, 6, 3)]);
+  });
+});
+
+describe('rowHeight', () => {
+  it('fits twelve rows on screen until rows would get too short', () => {
+    expect(rowHeight(12 * 50 + 99)).toBe(50);
+    expect(rowHeight(12 * 30 + 99)).toBe(30);
+    expect(rowHeight(200)).toBe(26);
   });
 });

@@ -1,11 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import { COLUMNS, PRESETS, ROWS, WIDGETS, addWidget, moveItem, nudge, readingOrder, resizeItem, type LayoutItem, type WidgetId } from '@/lib/layout';
+import { COLUMNS, GAP, PRESETS, WIDGETS, addWidget, moveItem, nudge, readingOrder, resizeItem, rowHeight, type LayoutItem, type WidgetId } from '@/lib/layout';
 import { button, caption, cx } from './ui';
-
-const GAP = 9;
-const MIN_ROW = 44;
 
 interface Drag {
   id: WidgetId;
@@ -46,7 +43,7 @@ export function LayoutGrid({ layout, editing, onChange, render }: GridProps) {
 
   const track = (event: PointerEvent<HTMLElement>) => {
     if (!drag || !grid.current || !scroller.current) return;
-    const row = Math.max(MIN_ROW, (scroller.current.clientHeight - GAP * (ROWS - 1)) / ROWS);
+    const row = rowHeight(scroller.current.clientHeight);
     const dx = Math.round((event.clientX - drag.startX) / ((grid.current.clientWidth + GAP) / COLUMNS));
     const dy = Math.round((event.clientY + scroller.current.scrollTop - drag.startY) / (row + GAP));
     const { id, origin } = drag;
@@ -82,7 +79,7 @@ export function LayoutGrid({ layout, editing, onChange, render }: GridProps) {
     <div ref={scroller} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-width:thin] max-[900px]:overflow-visible">
       <div
         ref={grid}
-        className="grid h-full auto-rows-[max(44px,calc((100%-99px)/12))] grid-cols-12 gap-[9px] max-[900px]:h-auto max-[900px]:auto-rows-auto max-[900px]:grid-cols-1"
+        className="grid h-full auto-rows-[max(26px,calc((100%-99px)/12))] grid-cols-12 gap-[9px] max-[900px]:h-auto max-[900px]:auto-rows-auto max-[900px]:grid-cols-1"
       >
         {ordered.map((item) => (
           <div
