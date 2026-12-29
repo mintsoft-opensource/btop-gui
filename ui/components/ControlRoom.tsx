@@ -1,4 +1,4 @@
-import { metricOf, overall, type Alert, type AlertEvent } from '@/lib/alerts';
+import { limits, metricOf, overall, type Alert, type AlertEvent, type Threshold } from '@/lib/alerts';
 import { duration, level, percent, temperature, type TempUnit } from '@/lib/format';
 import type { Snapshot } from '@/lib/types';
 import { Graph } from './Graph';
@@ -20,17 +20,18 @@ function Badge({ tone }: { tone: Tone }) {
   return <span className={cx('rounded-sm border px-1.5 py-px font-display text-[9px] tracking-[0.2em]', STATUS[tone].badge)}>{STATUS[tone].label}</span>;
 }
 
-export function StatusStrip({ snapshot, alerts, tempUnit }: { snapshot: Snapshot; alerts: Alert[]; tempUnit: TempUnit }) {
+export function StatusStrip({ snapshot, alerts, tempUnit, tempLimit }: { snapshot: Snapshot; alerts: Alert[]; tempUnit: TempUnit; tempLimit: Threshold }) {
   const health = overall(alerts);
   const warnings = alerts.filter((alert) => alert.level === 'warn').length;
   const critical = alerts.length - warnings;
   const headline = health === 'ok' ? 'ALL SYSTEMS NORMAL' : [critical && `${critical} CRITICAL`, warnings && `${warnings} WARNING`].filter(Boolean).join(' · ');
   const { cpu, host, battery } = snapshot;
+  const { warn, crit } = limits(tempLimit);
   const stats: [string, string, string?][] = [
     ['UPTIME', duration(host.uptime)],
     ['LOAD', cpu.load ? cpu.load.map((v) => v.toFixed(1)).join(' ') : '—'],
     ['PROCESSES', String(snapshot.processes.length)],
-    ['CPU TEMP', cpu.temperature ? temperature(cpu.temperature, tempUnit) : '—', cpu.temperature ? TONE_TEXT[level(cpu.temperature, 80, 90)] : ''],
+    ['CPU TEMP', cpu.temperature ? temperature(cpu.temperature, tempUnit) : '—', cpu.temperature ? TONE_TEXT[level(cpu.temperature, warn, crit)] : ''],
   ];
   if (battery) stats.push(['BATTERY', `${percent(battery.percent)}${battery.charging ? ' ⚡' : ''}`]);
   return (
@@ -68,7 +69,7 @@ export function Tile({ card, alerts, index, capacity, spanSeconds, onOpen }: Til
       onClick={onOpen}
       title={`${card.label} details (${index + 1})`}
     >
-      <span className="flex shrink-0 items-center justify-between gap-2">
+      <span className="flex w-full shrink-0 items-center justify-between gap-2">
         <span className="font-display text-[11px] tracking-[0.3em] text-muted">
           {card.label} <kbd className="ml-1 rounded-[3px] border border-line px-1 font-mono text-[9px] tracking-normal">{index + 1}</kbd>
         </span>
@@ -77,7 +78,7 @@ export function Tile({ card, alerts, index, capacity, spanSeconds, onOpen }: Til
       <b className={cx('mt-1 shrink-0 truncate font-display text-[30px] leading-none font-bold', TONE_TEXT[valueTone])}>{card.value}</b>
       <span className="mt-1 shrink-0 truncate text-[11px] text-muted">{card.detail}</span>
       {reason && <span className={cx('mt-0.5 shrink-0 truncate text-[11px]', TONE_TEXT[reason.level])}>▲ {reason.message}</span>}
-      <Graph series={card.series} max={card.max} capacity={capacity} mirrored={card.mirrored} spanSeconds={spanSeconds} className="mt-2 min-h-0" />
+      <Graph series={card.series} max={card.max} scale={card.scale} capacity={capacity} mirrored={card.mirrored} spanSeconds={spanSeconds} className="mt-2 min-h-0" />
     </button>
   );
 }

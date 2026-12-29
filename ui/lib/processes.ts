@@ -1,7 +1,15 @@
 import type { ProcessInfo } from './types';
 
-export type SortKey = 'cpu' | 'memory' | 'pid' | 'name' | 'user' | 'io';
-export type ViewMode = 'apps' | 'list' | 'tree';
+export const SORTS = ['cpu', 'memory', 'pid', 'name', 'user', 'io'] as const;
+export const VIEW_MODES = ['apps', 'list', 'tree'] as const;
+export type SortKey = (typeof SORTS)[number];
+export type ViewMode = (typeof VIEW_MODES)[number];
+
+export interface ProcessView {
+  mode: ViewMode;
+  sort: SortKey;
+  reverse: boolean;
+}
 
 export interface AppGroup {
   name: string;

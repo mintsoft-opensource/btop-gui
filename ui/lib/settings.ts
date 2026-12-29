@@ -1,5 +1,7 @@
+import { DEFAULT_THRESHOLDS, sanitizeThresholds, type Thresholds } from './alerts';
 import type { TempUnit } from './format';
 import { sanitizeLayout, type LayoutItem } from './layout';
+import { SORTS, VIEW_MODES, type ProcessView } from './processes';
 
 export type Theme = 'phosphor' | 'amber' | 'matrix';
 export type Appearance = 'system' | 'light' | 'dark';
@@ -12,6 +14,8 @@ export interface Settings {
   appearance: Appearance;
   scanlines: boolean;
   layout: LayoutItem[] | null;
+  thresholds: Thresholds;
+  processView: ProcessView;
 }
 
 export const THEMES: Theme[] = ['phosphor', 'amber', 'matrix'];
@@ -29,11 +33,14 @@ export const DEFAULT_SETTINGS: Settings = {
   appearance: 'system',
   scanlines: true,
   layout: null,
+  thresholds: DEFAULT_THRESHOLDS,
+  processView: { mode: 'apps', sort: 'cpu', reverse: false },
 };
 
 export function sanitize(input: unknown): Settings {
   const raw = (input && typeof input === 'object' ? input : {}) as Partial<Record<keyof Settings, unknown>>;
   const pick = <T>(value: unknown, allowed: readonly T[], fallback: T): T => (allowed.includes(value as T) ? (value as T) : fallback);
+  const view = (raw.processView && typeof raw.processView === 'object' ? raw.processView : {}) as Partial<Record<keyof ProcessView, unknown>>;
   return {
     intervalMs: pick(raw.intervalMs, INTERVALS, DEFAULT_SETTINGS.intervalMs),
     historyLength: pick(raw.historyLength, HISTORY_LENGTHS, DEFAULT_SETTINGS.historyLength),
@@ -42,6 +49,12 @@ export function sanitize(input: unknown): Settings {
     appearance: pick(raw.appearance, APPEARANCES, DEFAULT_SETTINGS.appearance),
     scanlines: typeof raw.scanlines === 'boolean' ? raw.scanlines : DEFAULT_SETTINGS.scanlines,
     layout: sanitizeLayout(raw.layout),
+    thresholds: sanitizeThresholds(raw.thresholds),
+    processView: {
+      mode: pick(view.mode, VIEW_MODES, DEFAULT_SETTINGS.processView.mode),
+      sort: pick(view.sort, SORTS, DEFAULT_SETTINGS.processView.sort),
+      reverse: view.reverse === true,
+    },
   };
 }
 

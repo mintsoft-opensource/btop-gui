@@ -1,12 +1,14 @@
 import { useMemo } from 'react';
+import { limits } from '@/lib/alerts';
 import { duration, level, temperature } from '@/lib/format';
 import { Graph } from './Graph';
 import type { PanelProps } from './PanelProps';
 import { FocusPanel, Stats, TONE_TEXT } from './ui';
 import { CoreBars } from './Widgets';
 
-export function CpuPanel({ snapshot, history, capacity, spanSeconds, tempUnit }: PanelProps) {
+export function CpuPanel({ snapshot, history, capacity, spanSeconds, tempUnit, thresholds }: PanelProps) {
   const { cpu, host } = snapshot;
+  const { warn, crit } = limits(thresholds.temp);
   const series = useMemo(() => [{ values: history.map((s) => s.cpu), color: '--phosphor' }], [history]);
   const chart = (
     <>
@@ -14,7 +16,7 @@ export function CpuPanel({ snapshot, history, capacity, spanSeconds, tempUnit }:
         items={[
           ['LOAD', cpu.load ? cpu.load.map((v) => v.toFixed(2)).join(' ') : '—'],
           ['FREQ', cpu.frequencyMhz ? `${(cpu.frequencyMhz / 1000).toFixed(2)} GHz` : '—'],
-          ['TEMP', cpu.temperature ? temperature(cpu.temperature, tempUnit) : '—', cpu.temperature ? TONE_TEXT[level(cpu.temperature, 75, 90)] : ''],
+          ['TEMP', cpu.temperature ? temperature(cpu.temperature, tempUnit) : '—', cpu.temperature ? TONE_TEXT[level(cpu.temperature, warn, crit)] : ''],
           ['CORES', cpu.physicalCores ? `${cpu.physicalCores}C / ${cpu.cores.length}T` : `${cpu.cores.length}T`],
           ['UPTIME', duration(host.uptime)],
         ]}

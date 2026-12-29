@@ -1,5 +1,7 @@
 export const COLUMNS = 12;
 export const ROWS = 12;
+export const GAP = 9;
+const MIN_ROW = 26;
 const MAX_HEIGHT = 24;
 const MAX_Y = 500;
 
@@ -31,6 +33,10 @@ export const WIDGETS = {
   topMemory: list('TOP MEMORY'),
   system: list('SYSTEM'),
 } satisfies Record<string, WidgetSpec>;
+
+export function rowHeight(available: number): number {
+  return Math.max(MIN_ROW, (available - GAP * (ROWS - 1)) / ROWS);
+}
 
 export type WidgetId = keyof typeof WIDGETS;
 export const WIDGET_IDS = Object.keys(WIDGETS) as WidgetId[];

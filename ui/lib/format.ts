@@ -18,6 +18,12 @@ export function bits(value: number): string {
   return `${Math.round(value * 8 / 1e3)} Kb/s`;
 }
 
+export function niceCeil(value: number, base: number): number {
+  let unit = 1;
+  while (value > 500 * unit) unit *= base;
+  return ([1, 2, 5, 10, 20, 50, 100, 200, 500].find((step) => step * unit >= value) ?? 500) * unit;
+}
+
 export function percent(value: number, digits = 0): string {
   return `${(Number.isFinite(value) ? value : 0).toFixed(digits)}%`;
 }

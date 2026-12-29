@@ -1,7 +1,7 @@
-import { bits, bytes, percent, rate, ratio, temperature, type TempUnit } from '@/lib/format';
+import { bits, bytes, niceCeil, percent, rate, ratio, temperature, type TempUnit } from '@/lib/format';
 import type { Sample } from '@/lib/history';
 import type { Snapshot } from '@/lib/types';
-import type { Series } from './Graph';
+import type { Scale, Series } from './Graph';
 
 export type Metric = 'cpu' | 'memory' | 'gpu' | 'disk' | 'network' | 'battery';
 
@@ -12,8 +12,12 @@ export interface Card {
   detail: string;
   series: Series[];
   max?: number;
+  scale?: Scale;
   mirrored?: boolean;
 }
+
+export const DISK_SCALE: Scale = { floor: 100 * 1024, nice: (value) => niceCeil(value, 1024), label: rate };
+export const NETWORK_SCALE: Scale = { floor: 12_500, nice: (value) => niceCeil(value * 8, 1000) / 8, label: bits };
 
 export function metricCards(snapshot: Snapshot, history: Sample[], tempUnit: TempUnit): Card[] {
   const latest = history[history.length - 1];
@@ -58,6 +62,7 @@ export function metricCards(snapshot: Snapshot, history: Sample[], tempUnit: Tem
         { values: history.map((s) => s.read), color: '--phosphor' },
         { values: history.map((s) => s.write), color: '--amber', invert: true },
       ],
+      scale: DISK_SCALE,
       mirrored: true,
     },
     {
@@ -69,6 +74,7 @@ export function metricCards(snapshot: Snapshot, history: Sample[], tempUnit: Tem
         { values: history.map((s) => s.rx), color: '--phosphor' },
         { values: history.map((s) => s.tx), color: '--pink', invert: true },
       ],
+      scale: NETWORK_SCALE,
       mirrored: true,
     },
   );
