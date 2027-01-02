@@ -73,6 +73,7 @@ npx tauri build --bundles app            # macOS .app만 빠르게
 ## 릴리스
 `git tag vX.Y.Z && git push origin vX.Y.Z` → `release.yml` (태그와 `tauri.conf.json` 버전이 다르면 바로 실패):
 1. `app`: tauri-action으로 macOS(arm64, x64)·Linux(deb/rpm/AppImage)·Windows(msi/nsis) 빌드 → **draft** 릴리스
+   - macOS는 한 작업에서 arm64 → x64 순서로 빌드한다. 러너를 두 대 요청하면 배정받지 못해 실패하는 일이 잦았다.
 2. `publish`: draft 해제
 - 코드 서명 없음 (macOS `xattr -cr`, Windows SmartScreen 안내는 README).
 - 이미 있는 태그를 다시 빌드: Actions에서 `release` 수동 실행(`tag` 입력).

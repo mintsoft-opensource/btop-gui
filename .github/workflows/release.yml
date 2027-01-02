@@ -38,10 +38,7 @@ jobs:
         include:
           - platform: macos-latest
             args: --target aarch64-apple-darwin
-            rust-targets: aarch64-apple-darwin
-          - platform: macos-latest
-            args: --target x86_64-apple-darwin
-            rust-targets: x86_64-apple-darwin
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
           - platform: ubuntu-22.04
             args: ''
             rust-targets: ''
@@ -78,6 +75,18 @@ jobs:
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}
+      - name: Build for Intel Macs on the same runner
+        if: runner.os == 'macOS'
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ env.TAG }}
+          releaseName: btop-gui ${{ env.TAG }}
+          releaseBody: See the assets below for desktop installers.
+          releaseDraft: true
+          prerelease: false
+          args: --target x86_64-apple-darwin
 
   publish:
     needs: app
