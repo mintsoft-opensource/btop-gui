@@ -11,7 +11,7 @@ Cross-platform GUI system monitor inspired by [btop](https://github.com/aristocr
 [![Release](https://img.shields.io/github/v/release/mintsoft-opensource/btop-gui)](https://github.com/mintsoft-opensource/btop-gui/releases/latest)
 [![License](https://img.shields.io/github/license/mintsoft-opensource/btop-gui)](LICENSE)
 
-[**Download**](https://github.com/mintsoft-opensource/btop-gui/releases/latest) · [Features](#features) · [Layouts](#layouts) · [Shortcuts](#keyboard-shortcuts) · [Development](#development)
+[**Download**](https://github.com/mintsoft-opensource/btop-gui/releases/latest) · [Features](#features) · [Layouts](#layouts) · [Shortcuts](#keyboard-shortcuts) · [Development](#development) · [한국어](README.ko.md)
 
 <a href="assets/demo.mp4"><img src="assets/demo.gif" width="100%" alt="Demo: editing the layout, applying a preset, browsing and ending processes, switching themes"></a>
 
